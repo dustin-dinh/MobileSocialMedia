@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
+import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { useAppNavigation } from '../../navigation/useAppNavigation';
 import { clayColors } from '../../theme/colors';
-import { clayDimensions } from '../../theme/spacing';
-import { ClayText } from '../ui/ClayText';
+import { useLayout } from '../../theme/layout';
+import { claySpacing } from '../../theme/spacing';
+import { Skeleton } from '../ui/Skeleton';
+import { EmptyState } from './EmptyState';
 import { ListFooter } from './ListFooter';
 import { LoadError } from './LoadError';
 import { ScreenHeader } from './ScreenHeader';
 import { UserRow, type UserRowUser } from './UserRow';
+import { themed } from '../../theme/themed';
 
 type UserPage = { hasMore: boolean; users: UserRowUser[] };
 
@@ -19,6 +22,8 @@ type UserListScreenProps = {
   fetchPage: (page: number) => Promise<UserPage>;
   /** Rendered between the title bar and the list (e.g. tabs). */
   header?: ReactNode;
+  /** Level of the title heading (see `ScreenHeader`). */
+  headingLevel?: 1 | 2;
   /** What a tap on a row does; opens the user's profile when omitted. */
   onPressUser?: (userId: string) => void;
   /** Replaces the follow button on each row. */
@@ -31,6 +36,7 @@ export function UserListScreen({
   emptyText,
   fetchPage,
   header,
+  headingLevel,
   onPressUser,
   renderRight,
   title,
@@ -96,25 +102,36 @@ export function UserListScreen({
     }
   }, [fetchPage, hasMore, isLoading, isLoadingMore]);
 
+  const { feedColumn } = useLayout();
+
   return (
     <View style={styles.container}>
-      <ScreenHeader onBack={navigation.back} title={title} />
+      <ScreenHeader level={headingLevel} onBack={navigation.back} title={title} />
       {header}
       {isLoading ? (
-        <ActivityIndicator color={clayColors.primary} size="large" style={styles.loading} />
+        // Placeholder rows in the shape of `UserRow`, so nothing jumps when the list arrives.
+        <View accessibilityLabel="Đang tải danh sách" accessibilityRole="progressbar" style={feedColumn}>
+          {[0, 1, 2, 3, 4, 5].map((row) => (
+            <View key={row} style={styles.skeletonRow}>
+              <Skeleton circle width={44} />
+              <View style={styles.skeletonText}>
+                <Skeleton height={14} width={row % 2 ? '45%' : '60%'} />
+                <Skeleton height={12} width="30%" />
+              </View>
+              <Skeleton height={36} radius={12} width={88} />
+            </View>
+          ))}
+        </View>
       ) : loadFailed && users.length === 0 ? (
         <LoadError onRetry={refresh} />
       ) : (
         <FlatList
+          contentContainerStyle={feedColumn}
           data={users}
           initialNumToRender={12}
           windowSize={7}
           keyExtractor={(item) => item.id}
-          ListEmptyComponent={
-            <ClayText style={styles.empty} variant="body">
-              {emptyText}
-            </ClayText>
-          }
+          ListEmptyComponent={<EmptyState icon="Users" title={emptyText} tone="accent" />}
           ListFooterComponent={
             <ListFooter
               hasItems={users.length > 0}
@@ -147,17 +164,20 @@ export function UserListScreen({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     backgroundColor: clayColors.canvas,
     flex: 1,
   },
-  empty: {
-    color: clayColors.textSecondary,
-    paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: 24,
+  skeletonRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: claySpacing.md,
+    minHeight: 64,
+    paddingHorizontal: claySpacing.base,
   },
-  loading: {
+  skeletonText: {
     flex: 1,
+    gap: claySpacing.sm,
   },
-});
+}));

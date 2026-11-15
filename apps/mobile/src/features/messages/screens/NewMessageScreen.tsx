@@ -6,8 +6,10 @@ import { UserListScreen } from '../../../components/common/UserListScreen';
 import { USE_MOCK_API } from '../../../config/runtime';
 import { useAppNavigation } from '../../../navigation/useAppNavigation';
 import { followApi } from '../../../services/followApi';
+import { useLayout } from '../../../theme/layout';
 import { useAuthSession } from '../../auth/authSession';
 import { anonymousErrorText } from '../anonymousErrors';
+import { MessagesView } from '../components/MessagesView';
 import { messageService } from '../services/messageService';
 
 /** Pick someone you follow to start (or continue) a conversation with. */
@@ -15,6 +17,7 @@ export function NewMessageScreen() {
   const navigation = useAppNavigation();
   const { user } = useAuthSession();
   const userId = user?.id;
+  const { isDesktop } = useLayout();
 
   const fetchPage = useCallback(
     async (page: number) =>
@@ -35,14 +38,20 @@ export function NewMessageScreen() {
     }
   };
 
+  // Desktop web: the people list takes the chat's place beside the inbox.
   return (
-    <UserListScreen
-      emptyText="Bạn chưa theo dõi ai. Hãy theo dõi một người để nhắn tin với họ."
-      fetchPage={fetchPage}
-      onPressUser={(peerId) => void handlePick(peerId)}
-      // No follow button here: the whole row opens the chat.
-      renderRight={() => <View />}
-      title="Tin nhắn mới"
+    <MessagesView
+      picker={
+        <UserListScreen
+          emptyText="Bạn chưa theo dõi ai. Hãy theo dõi một người để nhắn tin với họ."
+          fetchPage={fetchPage}
+          headingLevel={isDesktop ? 2 : 1}
+          onPressUser={(peerId) => void handlePick(peerId)}
+          // No follow button here: the whole row opens the chat.
+          renderRight={() => <View />}
+          title="Tin nhắn mới"
+        />
+      }
     />
   );
 }

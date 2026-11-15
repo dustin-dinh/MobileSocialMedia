@@ -1,12 +1,16 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 
+import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayText } from '../../../components/ui/ClayText';
 import type { AuthStackParamList } from '../../../navigation/types';
 import { clayColors } from '../../../theme/colors';
-import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
+import { clayMotion, useReducedMotion } from '../../../theme/motion';
+import { clayRadii, claySpacing } from '../../../theme/spacing';
 import { tabularNums } from '../../../theme/typography';
+import { AuthLink } from '../components/AuthLink';
 import { AuthScreenContainer } from '../components/AuthScreenContainer';
 import { FormMessage } from '../components/FormMessage';
 import { PrimaryButton } from '../components/PrimaryButton';
@@ -15,6 +19,7 @@ import { useAuthSubmission } from '../hooks/useAuthSubmission';
 import { authService } from '../services/authService';
 import { passwordResetService } from '../services/passwordResetService';
 import { validateVerificationCode } from '../validation';
+import { themed } from '../../../theme/themed';
 
 type VerifyCodeScreenProps = NativeStackScreenProps<AuthStackParamList, 'VerifyCode'>;
 
@@ -44,13 +49,29 @@ export function VerifyCodeScreen({ navigation, route }: VerifyCodeScreenProps) {
 
   const [code, setCode] = useState('');
   const codeRef = useRef('');
-  const inputRef = useRef<TextInput | null>(null);
+  const inputRef = useRef<TextInputInstance | null>(null);
   const [isFocused, setIsFocused] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(RESEND_COOLDOWN_SECONDS);
   const [resendStatus, setResendStatus] = useState<string | null>(null);
 
   const { isSubmitting, reset, submit, submissionMessage, submissionTone } = useAuthSubmission();
+  const hasError = Boolean(localError || submissionMessage);
+  const shake = useRef(new Animated.Value(0)).current;
+  const reducedMotion = useReducedMotion();
+
+  // A wrong or incomplete code nudges the boxes sideways once: the error is seen where the eyes are.
+  useEffect(() => {
+    if (!hasError || reducedMotion) {
+      return;
+    }
+
+    Animated.sequence(
+      [-6, 6, -4, 4, 0].map((toValue) =>
+        Animated.timing(shake, { duration: 50, easing: clayMotion.easeOut, toValue, useNativeDriver: true }),
+      ),
+    ).start();
+  }, [hasError, reducedMotion, shake]);
 
   useEffect(() => {
     if (countdown <= 0) {
@@ -157,10 +178,12 @@ export function VerifyCodeScreen({ navigation, route }: VerifyCodeScreenProps) {
         onPress: () => navigation.navigate(backToLogin ? 'Login' : 'ForgotPassword'),
       }}
       footerActionLabel="Đăng nhập"
+      icon={isTwoFactor ? 'ShieldCheck' : 'PaperPlaneTilt'}
       footerPrompt={
         isTwoFactor ? 'Dùng tài khoản khác?' : isEmailVerification ? 'Đã xác minh rồi?' : 'Đã nhớ mật khẩu?'
       }
       onFooterAction={() => navigation.navigate('Login')}
+      step={backToLogin ? undefined : { current: 2, total: 3 }}
       subtitle={
         isTwoFactor
           ? `Tài khoản này bật xác thực hai lớp. Nhập mã gồm 6 chữ số vừa gửi tới ${maskedEmail} để hoàn tất đăng nhập.`
@@ -178,8 +201,8 @@ export function VerifyCodeScreen({ navigation, route }: VerifyCodeScreenProps) {
           accessibilityLabel="Verification code input"
           autoFocus
           caretHidden
+          autoComplete="one-time-code"
           keyboardType="number-pad"
-          maxLength={6}
           onBlur={() => setIsFocused(false)}
           onChangeText={handleCodeChange}
           onFocus={() => setIsFocused(true)}
@@ -190,11 +213,10 @@ export function VerifyCodeScreen({ navigation, route }: VerifyCodeScreenProps) {
           textContentType="oneTimeCode"
           value={code}
         />
-        <View pointerEvents="none" style={styles.boxesRow}>
+        <Animated.View pointerEvents="none" style={[styles.boxesRow, { transform: [{ translateX: shake }] }]}>
           {[0, 1, 2, 3, 4, 5].map((index) => {
             const digit = code[index] ?? '';
             const isActive = isFocused && index === code.length;
-            const hasError = Boolean(localError || submissionMessage);
 
             return (
               <View
@@ -211,37 +233,23 @@ export function VerifyCodeScreen({ navigation, route }: VerifyCodeScreenProps) {
               </View>
             );
           })}
-        </View>
+        </Animated.View>
       </Pressable>
 
       {localError ? (
-        <ClayText accessibilityLiveRegion="polite" style={styles.errorText} variant="caption">
-          {localError}
-        </ClayText>
+        // An icon beside the words, as in every field: colour is not the only sign of an error.
+        <View style={styles.errorRow}>
+          <ClayIcon color={clayColors.error} name="WarningCircle" size={16} />
+          <ClayText accessibilityLiveRegion="polite" style={styles.errorText} variant="caption">
+            {localError}
+          </ClayText>
+        </View>
       ) : null}
 
       <FormMessage
         message={submissionMessage ?? resendStatus}
         tone={submissionMessage ? submissionTone : 'info'}
       />
-
-      <View style={styles.resendContainer}>
-        <Pressable
-          accessibilityLabel="Resend code"
-          accessibilityRole="button"
-          disabled={countdown > 0 || isSubmitting}
-          hitSlop={8}
-          onPress={handleResend}
-          style={styles.resendAction}
-        >
-          <ClayText
-            style={[tabularNums, countdown > 0 ? styles.resendTextDisabled : styles.resendText]}
-            variant="button"
-          >
-            {countdown > 0 ? `Gửi lại mã sau ${countdown} giây` : 'Gửi lại mã'}
-          </ClayText>
-        </Pressable>
-      </View>
 
       <PrimaryButton
         accessibilityLabel="Verify code"
@@ -250,11 +258,25 @@ export function VerifyCodeScreen({ navigation, route }: VerifyCodeScreenProps) {
         label="Xác minh"
         onPress={handleVerify}
       />
+
+      <View style={styles.resendRow}>
+        <ClayText style={styles.resendPrompt} variant="body">
+          Không nhận được mã?
+        </ClayText>
+        <AuthLink
+          accessibilityLabel="Resend code"
+          color={countdown > 0 ? clayColors.caption : clayColors.primaryInk}
+          disabled={countdown > 0 || isSubmitting}
+          label={countdown > 0 ? `Gửi lại mã sau ${countdown} giây` : 'Gửi lại mã'}
+          onPress={handleResend}
+          textStyle={tabularNums}
+        />
+      </View>
     </AuthScreenContainer>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   boxesRow: {
     flexDirection: 'row',
     gap: claySpacing.sm,
@@ -278,9 +300,10 @@ const styles = StyleSheet.create({
     height: 56,
     justifyContent: 'center',
   },
+  // The same focus as a text field: the brand edge and a soft ring of its tint.
   digitBoxActive: {
     borderColor: clayColors.primary,
-    borderWidth: 2,
+    boxShadow: `0px 0px 0px 3px ${clayColors.primaryTrack}`,
   },
   digitBoxError: {
     borderColor: clayColors.error,
@@ -289,10 +312,16 @@ const styles = StyleSheet.create({
     ...tabularNums,
     textAlign: 'center',
   },
+  errorRow: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: 6,
+    marginBottom: claySpacing.base,
+    marginTop: -claySpacing.sm,
+  },
   errorText: {
     color: clayColors.error,
-    marginBottom: claySpacing.sm,
-    marginTop: -claySpacing.sm,
+    flex: 1,
   },
   hiddenInput: {
     height: '100%',
@@ -301,19 +330,16 @@ const styles = StyleSheet.create({
     width: '100%',
     zIndex: 1,
   },
-  resendAction: {
+  resendPrompt: {
+    color: clayColors.textSecondary,
+  },
+  resendRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
     justifyContent: 'center',
-    minHeight: clayDimensions.minTouchTarget,
+    marginTop: claySpacing.sm,
   },
-  resendContainer: {
-    alignItems: 'flex-start',
-    marginBottom: claySpacing.sm,
-    marginTop: -claySpacing.sm,
-  },
-  resendText: {
-    color: clayColors.primaryInk,
-  },
-  resendTextDisabled: {
-    color: clayColors.caption,
-  },
-});
+
+}));

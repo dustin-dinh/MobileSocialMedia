@@ -900,3 +900,124 @@ Status: Accepted (built under DEC-026; owner said "ổn rồi" on 2026-11-08 and
 ### Related Files
 
 - `apps/api/prisma/migrations/20261101090000_stability_and_safety/`, `apps/api/src/modules/{auth,messages,posts,reels,stories,search,storage,notifications,admin,reports,comments,users}/`, `apps/mobile/src/features/**`, `docs/api-contract.md` ("Changes 2026-11-01 (parts 1-2)")
+
+## DEC-030 - Desktop web layout in the same codebase
+
+Date: 2026-11-10
+
+Status: Accepted (owner asked for a real web interface on 2026-11-10; branch feat/web-layout, not merged)
+
+### Decision
+
+1. The web build gets a desktop layout from a 768px window; below that, and on Android and iOS, the phone layout is used unchanged. Components branch only on `useLayout()` (`src/theme/layout.ts`), never on their own width checks or `Platform.OS`.
+2. Structure follows Instagram web (side navigation, centred columns, two-pane messages, dialogs for sheets and for creating a post); branding, wording, icons and colours stay ours (DEC-027).
+3. Widths: side navigation 244 (72 as an icon rail below 1264), feed column 630, right column 320 with a 64 gap from 1160, wide pages 935.
+4. Scrollers keep the full window width and centre their content, so the page scrolls from anywhere.
+5. Screens without a configured web path keep their params out of the URL (`stripUnlinkedQuery`): codes and tokens never reach the address bar.
+
+### Consequences
+
+- New screens must use `useLayout()` columns and test at 1440, 1024, 768 and 390.
+- Hover and keyboard behaviour exist only on the web; native gestures are untouched.
+
+### Related Files
+
+- `apps/mobile/src/theme/layout.ts`, `apps/mobile/src/navigation/desktop/`, `apps/mobile/src/navigation/navigationRef.ts`, `docs/change.md`
+
+## DEC-031 - Design v2 ("Bloom") and the rebuilt admin console
+
+Date: 2026-11-14
+
+Status: Accepted (owner asked for the rebuild on 2026-11-14; branch feat/web-layout, not merged). Supersedes the palette and shape rules of DEC-027; the layout rules of DEC-030 stay.
+
+### Decision
+
+1. **Colour:** cool neutral ground, white blocks; rose `#E0245E` for actions, active states and likes; indigo `#4F46E5` for links, hashtags and mentions; a rose-to-violet gradient only through `BrandGradient` (brand mark, unseen-story ring, one hero moment per feature). No raw hex in components.
+2. **Shape and depth:** radii control 12, card 16, media 14, dialog 20; content blocks carry one soft shadow, floating layers a deeper one. Type scale 12/13/14/15/17/22/28 in Be Vietnam Pro. (DEC-027 had radius 8, no resting shadows, scale to 22.)
+3. **Motion:** short, transform and opacity only, from `theme/motion.ts`, and skipped when the system asks for reduced motion.
+4. **Shared building blocks:** every empty state uses `EmptyState`, every loading list a `Skeleton` in the shape of its content, every press `PressableScale` or the button's own feedback.
+5. **Admin console:** one static, self-contained `admin.html` (no build step, no external resource), hash-routed, Vietnamese, light theme; the page renders data as text only; identity reveal keeps its mandatory reason and audit row; the page never calls `/auth/logout` (it signs out every device).
+
+### Consequences
+
+- New screens use the tokens and shared components above; contrast is checked per token pair (text 4.5:1; white on the gradient only for large bold text).
+- The admin page is served from `dist`, which is copied only when `nest start` starts: restart the API after changing it.
+- The tone and shape live in four theme files, so a different look is a token change, not a rewrite of screens.
+
+### Related Files
+
+- `apps/mobile/src/theme/`, `apps/mobile/src/components/ui/`, `apps/api/src/modules/admin/admin.html`, `docs/change.md`
+
+## DEC-032 - Product name Clover and its mark
+
+Date: 2026-11-14
+
+Status: Accepted (owner asked on 2026-11-14; branch feat/web-layout, not merged).
+
+### Decision
+
+1. The product's display name is **Clover**. Only user-visible text changes; technical identifiers keep their values (`slug`, `scheme` `mobilesocial`, `com.mobilesocial.app`, database, bucket and container names) so deep links, stored data and store identity do not break. Renaming those is a separate decision to take before the first store release, because they cannot change afterwards.
+2. The mark is a four-petal flower: heart-shaped petals as pillow-shaped domes in the brand gradient (rose to violet) with a gold bead. It is built by `assets/brand/build_clover.py` from one height function, which writes the 3D model (`clover.glb`) and every picture, so the model and the images stay in step. Change the colours or proportions in that file and run it again.
+3. The flower alone is the logo (`CloverMark`), with no tile, except on the gradient hero panel where it sits on a white tile.
+
+### Consequences
+
+- The legal texts' `[TÊN ỨNG DỤNG]` placeholder becomes "Clover" when the operating company fills the placeholders.
+- A native splash image needs `expo-splash-screen`, which is not installed.
+
+### Related Files
+
+- `apps/mobile/assets/brand/`, `apps/mobile/src/components/ui/CloverMark.tsx`, `apps/mobile/app.json`, `docs/change.md`
+
+## DEC-033 - Message actions: per-person hiding, recall, reactions without identities
+
+Date: 2026-11-15
+
+Status: Accepted (owner asked on 2026-11-15; branch feat/web-layout, not merged).
+
+### Decision
+
+1. **Recall** changes the row for both people (`recalledAt` set, text and image removed, reactions deleted). It is separate from `deleted` (sender deleted their account). The sender can recall at any time; there is no time limit. The image file is deleted unless an open report's snapshot references it (same evidence rule as account deletion).
+2. **"Delete for me" and "delete conversation" never touch the other person's view.** One message: a `MessageHide (messageId, userId)` row. Whole conversation: a per-side timestamp on the conversation (`userAClearedAt` / `userBClearedAt`); messages up to it are filtered out for that person, and the conversation returns when a newer message arrives. Nothing is deleted from the database, so reports and the other person keep everything.
+3. **Reactions** are one per person per message (`MessageReaction`), with the same six types as post reactions. Responses and the `message:reaction` socket event carry counts only, plus `myReaction` in HTTP responses; no user ids, so an anonymous conversation cannot leak who reacted.
+4. **Mute** is a per-side flag on the conversation and only stops push; socket events and unread counts continue.
+
+### Consequences
+
+- Hidden and cleared messages stay in storage until the account or conversation is deleted; "delete for me" is not erasure.
+- A push that was already delivered still shows the text of a message recalled later.
+- Search is a substring match on message text (`ILIKE`), without an index: fine for one conversation, not for searching across all conversations.
+
+### Related Files
+
+- `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/20261115090000_message_actions/`, `apps/api/src/modules/messages/`, `apps/api/scripts/message-actions-smoke.cjs`, `docs/api-contract.md`
+
+## DEC-034 - Dark theme: a live palette, per-theme style sheets, remount on change
+
+Date: 2026-11-15
+
+Status: Accepted (owner asked for dark mode with a device / light / dark choice)
+
+### Context
+
+DEC-027 kept one light palette. About 100 files read `clayColors` inside module-level `StyleSheet.create`, so colours were fixed when a file was imported. The owner asked for a dark theme that follows the device by default and can be forced light or dark in Settings.
+
+### Decision
+
+1. **Two palettes, same keys** (`theme/palettes.ts`: `palette`, `darkPalette`). Dark: cool near-black ground `#111015`, blocks one step lighter `#1B1A21`, the same hues. `primary` keeps the light value in dark, because it is a fill under white labels and white (`onPrimary`) is also the ink on photos and video in about 30 places; a lighter rose cannot hold 4.5:1 with white. Two keys were added for the cases this leaves: `primaryText` (the hue as text on the ground; equal to `primaryPressed` in light) and `onError` (label on an `error` fill; `error` is lightened in dark because it is mostly text and icons). `__tests__/paletteContrast.test.ts` checks the text pairs at 4.5:1 and the marks at 3:1 for both palettes.
+2. **`clayColors` is a live view** of the active palette and **`themed(() => ...)`** (`theme/themed.ts`) wraps every module-level object that reads it (style sheets, `clayStyles`, `clayTypography`, the feature colour maps): built once per theme, read through getters. New code at module level must use `themed`; `__tests__/themeLeak.test.ts` fails when a module reads themed values at import time outside it.
+3. **`theme/themeStore.ts`** holds the choice (`system` / `light` / `dark`), saved with the existing key-value storage (Keychain / Keystore on native, `localStorage` on web) and read synchronously at launch so the first frame is in the right theme. It listens to `Appearance`, and on native calls `Appearance.setColorScheme` so keyboards and system dialogs follow a forced choice.
+4. **A theme change remounts the tree under the session provider** (`key` in `App.tsx`) and hands the navigation state to the new `NavigationContainer`. Re-rendering alone is not enough: memoised rows and list items would keep old colours. The user stays signed in and on the same screen; state inside screens (scroll position, text typed in a field) is reset.
+5. Media viewers stay black with white ink in both themes (as in DEC-027), now with literals instead of palette keys that flip.
+6. Web: `public/index.html` (Expo's template plus a small script) paints the saved theme's ground before the bundle loads.
+
+### Consequences
+
+- Shadows of content blocks are dropped in dark (they do not show on near-black); blocks rely on their edge and one tone step. Floating layers keep a deep black shadow.
+- `primary` as an icon colour on dark surfaces is about 3.8:1: enough for marks, not for text. Text in the hue must use `primaryText`.
+- Native launch screen and the Android navigation bar are not themed (no `expo-system-ui` / splash configuration); a dark device can show a light frame before the first React frame.
+- `app.json` `userInterfaceStyle` is `automatic`: a development or production build must be rebuilt for it; Expo Go reads it at start.
+
+### Related Files
+
+- `apps/mobile/src/theme/` (`palettes.ts`, `colors.ts`, `themed.ts`, `themeStore.ts`, `clay.ts`, `typography.ts`, `webGlobalStyles.ts`), `apps/mobile/src/App.tsx`, `apps/mobile/public/index.html`, `apps/mobile/app.json`, `apps/mobile/src/features/settings/screens/SettingsScreen.tsx`, `apps/mobile/scripts/codemod-themed-styles.mjs`, `apps/mobile/__tests__/paletteContrast.test.ts`, `apps/mobile/__tests__/themeLeak.test.ts`

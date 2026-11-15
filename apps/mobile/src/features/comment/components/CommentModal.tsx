@@ -5,6 +5,7 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,13 +13,15 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Post } from '../../feed/types';
 import { commentColors, commentRadii } from '../commentTheme';
 import { clayColors } from '../../../theme/colors';
+import { isHovered, useLayout } from '../../../theme/layout';
 import { tabularNums } from '../../../theme/typography';
-import { clayDimensions, claySpacing } from '../../../theme/spacing';
+import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { ToastHost } from '../../../components/common/toast';
 import { ClaySurface } from '../../../components/ui/ClaySurface';
 import { ClayText } from '../../../components/ui/ClayText';
 import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { CommentThread } from './CommentThread';
+import { themed } from '../../../theme/themed';
 
 // ---------------------------------------------------------------------------
 // CommentModal Component
@@ -30,9 +33,11 @@ export type CommentModalProps = {
   visible: boolean;
 };
 
-/** Bottom sheet hosting the comment thread of a post. */
+/** Bottom sheet hosting the comment thread of a post; a centred dialog on desktop web. */
 export function CommentModal({ onClose, post, visible }: CommentModalProps) {
   const insets = useSafeAreaInsets();
+  const { dialogOverlay, isDesktop } = useLayout();
+  const { height: windowHeight } = useWindowDimensions();
   const [count, setCount] = useState(post?.commentsCount ?? 0);
 
   useEffect(() => {
@@ -45,12 +50,13 @@ export function CommentModal({ onClose, post, visible }: CommentModalProps) {
 
   return (
     <Modal
-      animationType="slide"
+      // A sheet slides up from the edge it is attached to; a dialog fades in.
+      animationType={isDesktop ? 'fade' : 'slide'}
       onRequestClose={onClose}
       transparent
       visible={visible}
     >
-      <View style={styles.overlay}>
+      <View style={[styles.overlay, dialogOverlay]}>
         {/* Backdrop dismiss */}
         <Pressable
           accessibilityRole="button"
@@ -61,16 +67,25 @@ export function CommentModal({ onClose, post, visible }: CommentModalProps) {
 
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.keyboardContainer}
+          style={[styles.keyboardContainer, isDesktop && styles.dialogWrap]}
         >
-          <ClaySurface variant="modal" style={styles.sheet}>
-            {/* ── Handle Bar ───────────────────────────────── */}
-            <View style={styles.handleContainer}>
-              <View style={styles.handle} />
-            </View>
+          <ClaySurface
+            variant="modal"
+            style={[
+              styles.sheet,
+              // Up to 80% of the window; a fixed height so the dialog does not jump as comments load.
+              isDesktop && [styles.dialog, { height: Math.min(640, Math.round(windowHeight * 0.8)) }],
+            ]}
+          >
+            {/* ── Handle Bar (the phone's sheet only) ───────── */}
+            {isDesktop ? null : (
+              <View style={styles.handleContainer}>
+                <View style={styles.handle} />
+              </View>
+            )}
 
             {/* ── Header ───────────────────────────────────── */}
-            <View style={styles.header}>
+            <View style={[styles.header, isDesktop && styles.headerDialog]}>
               <View style={styles.headerTitleWrap}>
                 <ClayText variant="heading" style={styles.headerTitle}>
                   Bình luận
@@ -85,7 +100,7 @@ export function CommentModal({ onClose, post, visible }: CommentModalProps) {
                 accessibilityLabel="Close comments"
                 hitSlop={12}
                 onPress={onClose}
-                style={styles.closeButton}
+                style={(state) => [styles.closeButton, isHovered(state) && styles.closeButtonHover]}
               >
                 <ClayIcon name="X" size={20} color={clayColors.text} />
               </Pressable>
@@ -109,7 +124,7 @@ export function CommentModal({ onClose, post, visible }: CommentModalProps) {
 // Styles
 // ---------------------------------------------------------------------------
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   backdropPressable: {
     bottom: 0,
     left: 0,
@@ -124,6 +139,18 @@ const styles = StyleSheet.create({
     // The glyph, not its touch area, lines up with the right margin.
     marginRight: -12,
     width: clayDimensions.minTouchTarget,
+  },
+  closeButtonHover: {
+    backgroundColor: clayColors.surfaceWell,
+    borderRadius: clayRadii.control,
+  },
+  dialog: {
+    borderRadius: clayRadii.dialog,
+    maxHeight: '100%',
+  },
+  dialogWrap: {
+    maxWidth: 560,
+    width: '100%',
   },
   handle: {
     backgroundColor: clayColors.control,
@@ -144,6 +171,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingBottom: 4,
     paddingHorizontal: clayDimensions.gutter,
+  },
+  headerDialog: {
+    paddingTop: 4,
   },
   headerTitle: {
     color: clayColors.text,
@@ -169,4 +199,4 @@ const styles = StyleSheet.create({
     maxHeight: '85%',
     padding: 0,
   },
-});
+}));

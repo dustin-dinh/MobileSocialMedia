@@ -9,9 +9,11 @@ import { USE_MOCK_API } from '../../../config/runtime';
 import type { MainStackParamList } from '../../../navigation/types';
 import { httpClient } from '../../../services/httpClient';
 import { clayColors } from '../../../theme/colors';
+import { useLayout } from '../../../theme/layout';
 import { clayDimensions, claySpacing } from '../../../theme/spacing';
 import { tabularNums } from '../../../theme/typography';
 import { REACTIONS, reactionOf } from '../reactions';
+import { themed } from '../../../theme/themed';
 
 type PostLikesScreenProps = NativeStackScreenProps<MainStackParamList, 'PostLikes'>;
 
@@ -24,6 +26,8 @@ type LikesResponse = {
 export function PostLikesScreen({ route }: PostLikesScreenProps) {
   const { postId } = route.params;
   const [counts, setCounts] = useState<Record<string, number>>({});
+  // Desktop web: the summary lines up with the list below it, in the feed column.
+  const { feedColumn } = useLayout();
 
   const fetchPage = useCallback(
     async (page: number) => {
@@ -63,7 +67,7 @@ export function PostLikesScreen({ route }: PostLikesScreenProps) {
       fetchPage={fetchPage}
       header={
         summary.length > 0 ? (
-          <View style={styles.summary}>
+          <View style={[styles.summary, feedColumn]}>
             {summary.map((reaction) => (
               <ClayText key={reaction.type} style={styles.summaryItem} variant="caption">
                 {reaction.emoji} {counts[reaction.type]}
@@ -77,7 +81,7 @@ export function PostLikesScreen({ route }: PostLikesScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   summary: {
     backgroundColor: clayColors.surface,
     borderBottomColor: clayColors.rule,
@@ -92,4 +96,4 @@ const styles = StyleSheet.create({
     ...tabularNums,
     color: clayColors.text,
   },
-});
+}));

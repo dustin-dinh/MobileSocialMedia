@@ -1,20 +1,23 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useRef, useState } from 'react';
-import { Pressable, StyleSheet, type TextInput } from 'react-native';
+import { StyleSheet, type TextInput, View } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 
 import { isGoogleSignInAvailable } from '../../../config/google';
-import { ClayText } from '../../../components/ui/ClayText';
 import type { AuthStackParamList } from '../../../navigation/types';
 import { ApiError } from '../../../services/apiError';
 import { useAuthSession } from '../authSession';
 import { clayColors } from '../../../theme/colors';
-import { clayDimensions } from '../../../theme/spacing';
+import { useLayout } from '../../../theme/layout';
+import { claySpacing } from '../../../theme/spacing';
 import { AuthDivider } from '../components/AuthDivider';
+import { AuthLink } from '../components/AuthLink';
 import { AuthScreenContainer } from '../components/AuthScreenContainer';
 import { AuthTextInput } from '../components/AuthTextInput';
 import { FormMessage } from '../components/FormMessage';
 import { GoogleButton } from '../components/GoogleButton';
-import { LegalConsent } from '../components/LegalConsent';
+import { LegalConsent, type LegalDoc } from '../components/LegalConsent';
+import { LoginShowcase } from '../components/LoginShowcase';
 import { PrimaryButton } from '../components/PrimaryButton';
 import { useAuthSubmission } from '../hooks/useAuthSubmission';
 import { TwoFactorRequiredError } from '../services/authService';
@@ -31,6 +34,14 @@ const INITIAL_VALUES: LoginFormValues = {
   password: '',
 };
 
+const ABOUT = 'Mạng xã hội cho người từ 18 tuổi: đăng ảnh, video và tin, nhắn tin với bạn bè.';
+
+const LEGAL_LINKS: { doc: LegalDoc; label: string }[] = [
+  { doc: 'terms', label: 'Điều khoản sử dụng' },
+  { doc: 'privacy', label: 'Chính sách quyền riêng tư' },
+  { doc: 'community', label: 'Tiêu chuẩn cộng đồng' },
+];
+
 export function LoginScreen({ navigation, route }: LoginScreenProps) {
   const [errors, setErrors] = useState<FieldErrors<keyof LoginFormValues>>({});
   const [values, setValues] = useState<LoginFormValues>({
@@ -38,9 +49,11 @@ export function LoginScreen({ navigation, route }: LoginScreenProps) {
     email: route.params?.email ?? '',
   });
   const [successMessage, setSuccessMessage] = useState(route.params?.message ?? null);
-  const passwordInputRef = useRef<TextInput | null>(null);
+  const passwordInputRef = useRef<TextInputInstance | null>(null);
   const { signIn, signInWithGoogle } = useAuthSession();
   const { isSubmitting, reset, submit, submissionMessage, submissionTone } = useAuthSubmission();
+
+  const { isDesktop } = useLayout();
 
   const showGoogle = isGoogleSignInAvailable();
 
@@ -113,7 +126,22 @@ export function LoginScreen({ navigation, route }: LoginScreenProps) {
 
   return (
     <AuthScreenContainer
-      about="Mạng xã hội cho người từ 18 tuổi: đăng ảnh, video và tin, nhắn tin với bạn bè."
+      about={ABOUT}
+      desktopAside={<LoginShowcase statement={ABOUT} />}
+      desktopFooter={
+        <View style={styles.legalLinks}>
+          {LEGAL_LINKS.map(({ doc, label }) => (
+            <AuthLink
+              color={clayColors.textSecondary}
+              key={doc}
+              label={label}
+              onPress={() => navigation.navigate('Legal', { doc })}
+              role="link"
+              variant="caption"
+            />
+          ))}
+        </View>
+      }
       footerActionLabel="Tạo tài khoản"
       footerPrompt="Chưa có tài khoản?"
       onFooterAction={() => navigation.navigate('Register')}
@@ -128,7 +156,10 @@ export function LoginScreen({ navigation, route }: LoginScreenProps) {
         keyboardType="email-address"
         label="Email"
         onChangeText={(value) => updateField('email', value)}
-        onSubmitEditing={() => passwordInputRef.current?.focus()}
+        // Desktop: a browser has usually filled both fields, so Enter here signs in.
+        onSubmitEditing={() =>
+          isDesktop && values.password ? handleSubmit() : passwordInputRef.current?.focus()
+        }
         placeholder="ten.ban@gmail.com"
         returnKeyType="next"
         textContentType="emailAddress"
@@ -150,20 +181,15 @@ export function LoginScreen({ navigation, route }: LoginScreenProps) {
         textContentType="password"
         value={values.password}
       />
-      <Pressable
+      <AuthLink
         accessibilityLabel="Forgot password?"
-        accessibilityRole="button"
-        hitSlop={8}
+        label="Quên mật khẩu?"
         onPress={() => navigation.navigate('ForgotPassword')}
         style={styles.forgotPasswordAction}
-      >
-        <ClayText variant="button" style={styles.forgotPasswordText}>
-          Quên mật khẩu?
-        </ClayText>
-      </Pressable>
+      />
       <FormMessage
         message={submissionMessage ?? successMessage}
-        tone={submissionMessage ? submissionTone : 'info'}
+        tone={submissionMessage ? submissionTone : 'success'}
       />
       <PrimaryButton isLoading={isSubmitting} label="Đăng nhập" onPress={handleSubmit} />
       {showGoogle && (
@@ -187,12 +213,14 @@ export function LoginScreen({ navigation, route }: LoginScreenProps) {
 const styles = StyleSheet.create({
   forgotPasswordAction: {
     alignSelf: 'flex-end',
-    justifyContent: 'center',
     marginBottom: 8,
     marginTop: -8,
-    minHeight: clayDimensions.minTouchTarget,
   },
-  forgotPasswordText: {
-    color: clayColors.primaryInk,
+  legalLinks: {
+    columnGap: claySpacing.xl,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    marginTop: claySpacing.xl,
   },
 });

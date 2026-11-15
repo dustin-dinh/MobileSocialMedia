@@ -6,6 +6,7 @@ import { claySpacing } from '../../theme/spacing';
 import { ClayIcon } from '../icons/ClayIcon';
 import { ClayButton } from '../ui/ClayButton';
 import { ClayText } from '../ui/ClayText';
+import { themed } from '../../theme/themed';
 
 type ErrorBoundaryProps = { children: ReactNode };
 type ErrorBoundaryState = { hasError: boolean };
@@ -33,8 +34,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
     return (
       <View style={styles.container}>
-        <ClayIcon color={clayColors.error} name="WarningCircle" size={52} weight="regular" />
-        <ClayText style={styles.title} variant="heading">
+        <View style={styles.badge}>
+          <ClayIcon color={clayColors.error} name="WarningCircle" size={24} />
+        </View>
+        <ClayText level={1} style={styles.title} variant="title">
           Đã có lỗi xảy ra
         </ClayText>
         <ClayText style={styles.message} variant="body">
@@ -52,7 +55,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
+  badge: {
+    alignItems: 'center',
+    backgroundColor: clayColors.errorBg,
+    borderRadius: 32,
+    height: 64,
+    justifyContent: 'center',
+    width: 64,
+  },
   button: {
     marginTop: claySpacing.xl,
   },
@@ -64,13 +75,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: claySpacing.xxl,
   },
   message: {
-    color: clayColors.caption,
-    marginTop: claySpacing.xs,
+    color: clayColors.textSecondary,
+    marginTop: claySpacing.sm,
+    maxWidth: 320,
     textAlign: 'center',
   },
   title: {
-    color: clayColors.text,
-    marginTop: claySpacing.md,
+    marginTop: claySpacing.base,
     textAlign: 'center',
   },
-});
+}));

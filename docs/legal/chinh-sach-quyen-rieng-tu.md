@@ -1,10 +1,10 @@
 # Chính sách quyền riêng tư
 
-**Ứng dụng:** [TÊN ỨNG DỤNG]
-**Hiệu lực từ:** [NGÀY HIỆU LỰC]
-**Phiên bản:** 1.0
+**Ứng dụng:** Clover
+**Hiệu lực từ:** 15/11/2026
+**Phiên bản:** 1.1
 
-Chính sách này cho bạn biết chúng tôi thu thập dữ liệu cá nhân nào khi bạn dùng [TÊN ỨNG DỤNG] (ứng dụng trên Android và iOS), dùng để làm gì, chia sẻ với ai, giữ trong bao lâu và bạn có những quyền gì.
+Chính sách này cho bạn biết chúng tôi thu thập dữ liệu cá nhân nào khi bạn dùng Clover (ứng dụng trên Android và iOS), dùng để làm gì, chia sẻ với ai, giữ trong bao lâu và bạn có những quyền gì.
 
 Chính sách được lập theo Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15, Nghị định 356/2025/NĐ-CP và các văn bản liên quan. Nó là một phần của [Điều khoản sử dụng](dieu-khoan-su-dung.md).
 
@@ -16,13 +16,12 @@ Chúng tôi viết chính sách theo đúng những gì ứng dụng đang làm.
 
 Bên kiểm soát và xử lý dữ liệu cá nhân của bạn là:
 
-- **Tên doanh nghiệp:** [TÊN DOANH NGHIỆP]
-- **Địa chỉ:** [ĐỊA CHỈ]
-- **Mã số doanh nghiệp:** [MÃ SỐ DOANH NGHIỆP]
-- **Liên hệ chung:** [EMAIL LIÊN HỆ]
-- **Liên hệ về dữ liệu cá nhân:** [EMAIL BẢO VỆ DỮ LIỆU]
+- **Bên vận hành:** [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH], là cá nhân. Chưa thành lập doanh nghiệp.
+- **Địa chỉ liên hệ:** [ĐIỀN: ĐỊA CHỈ LIÊN HỆ]
+- **Liên hệ chung:** [ĐIỀN: EMAIL LIÊN HỆ]
+- **Liên hệ về dữ liệu cá nhân:** [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]
 
-Trong chính sách này, "chúng tôi" là [TÊN DOANH NGHIỆP]. "Bạn" là người dùng có tài khoản.
+Trong chính sách này, "chúng tôi" là bên vận hành nói trên. "Bạn" là người dùng có tài khoản.
 
 ---
 
@@ -49,9 +48,9 @@ Trong chính sách này, "chúng tôi" là [TÊN DOANH NGHIỆP]. "Bạn" là ng
 | Tên người dùng (username) | Bạn chọn, hoặc tạo tự động từ phần đầu email khi đăng ký bằng Google | Định danh công khai trong ứng dụng | Như trên |
 | Mật khẩu | Bạn nhập | Đăng nhập. Chúng tôi chỉ lưu bản băm (bcrypt), không lưu và không đọc được mật khẩu gốc | Như trên |
 | Mã định danh tài khoản Google, tên và đường dẫn ảnh đại diện Google | Google, khi bạn chọn đăng nhập bằng Google | Đăng nhập; điền sẵn tên hiển thị và ảnh đại diện | Như trên |
-| Ngày sinh | Bạn nhập khi đăng ký, hoặc ở màn "Ngày sinh của bạn" nếu đăng ký bằng Google | Bảo đảm chỉ người từ đủ 18 tuổi dùng ứng dụng | Sự đồng ý của bạn; tuân thủ nghĩa vụ bảo vệ trẻ em |
+| Ngày sinh | Bạn nhập khi đăng ký, hoặc ở màn "Ngày sinh của bạn" nếu đăng ký bằng Google | Bảo đảm chỉ người từ đủ 18 tuổi dùng ứng dụng | Sự đồng ý của bạn; thực hiện thỏa thuận (dịch vụ chỉ dành cho người từ đủ 18 tuổi) |
 | Mã xác minh email và mã đặt lại mật khẩu (6 số) | Chúng tôi tạo | Xác minh email; đặt lại mật khẩu. Lưu dạng băm, hết hạn sau 5 phút | Thực hiện thỏa thuận; bảo mật tài khoản |
-| Thời điểm tạo tài khoản, xác minh email, hoàn tất giới thiệu | Hệ thống ghi | Vận hành tài khoản; chống lạm dụng (ví dụ: tài khoản dưới 7 ngày tuổi chưa được nhắn ẩn danh) | Thực hiện thỏa thuận; lợi ích an toàn của người dùng |
+| Thời điểm tạo tài khoản, xác minh email, hoàn tất giới thiệu | Hệ thống ghi | Vận hành tài khoản; chống lạm dụng (ví dụ: tài khoản dưới 7 ngày tuổi chưa được nhắn ẩn danh) | Thực hiện thỏa thuận; sự đồng ý của bạn |
 | Trạng thái tài khoản: bị khóa, bị khóa vì tuổi, bị tạm dừng quyền nhắn ẩn danh | Quản trị viên hoặc hệ thống ghi | Thực thi Điều khoản sử dụng và Tiêu chuẩn cộng đồng | Thực hiện thỏa thuận; tuân thủ pháp luật |
 
 ### 3.2. Hồ sơ và cài đặt
@@ -89,10 +88,10 @@ Trong chính sách này, "chúng tôi" là [TÊN DOANH NGHIỆP]. "Bạn" là ng
 |---|---|---|
 | Nội dung tin nhắn (chữ, tối đa 2.000 ký tự; ảnh, tối đa 5 MB) | Chuyển tin giữa hai người | Sự đồng ý của bạn; thực hiện thỏa thuận |
 | Thời điểm gửi, thời điểm đọc ("Đã xem"), trạng thái cuộc trò chuyện (tin nhắn chờ, đã chấp nhận, đã đóng) | Hiển thị số tin chưa đọc và trạng thái | Như trên |
-| Cờ "ảnh nhạy cảm" (có/không) | Làm mờ ảnh cho người nhận (mục 5.1) | Lợi ích an toàn của người dùng; sự đồng ý của bạn |
+| Cờ "ảnh nhạy cảm" (có/không) | Làm mờ ảnh cho người nhận (mục 5.1) | Sự đồng ý của bạn (mục 3.9) |
 | Story mà tin nhắn trả lời | Hiển thị "Đã trả lời story" | Như trên |
 
-Nội dung tin nhắn riêng tư và dữ liệu về hoạt động trên mạng xã hội có thể thuộc nhóm **dữ liệu cá nhân nhạy cảm** theo Nghị định 356/2025/NĐ-CP. Chúng tôi xử lý các dữ liệu này với sự đồng ý của bạn và với các biện pháp bảo vệ ở mục 11.
+Chúng tôi coi nội dung tin nhắn riêng tư và dữ liệu về hoạt động của bạn trên mạng xã hội (ví dụ lịch sử xem video ngắn) là **dữ liệu cá nhân nhạy cảm**, theo hướng dẫn của Nghị định 356/2025/NĐ-CP. Chúng tôi chỉ xử lý các dữ liệu này khi bạn đồng ý (mục 3.9) và với các biện pháp bảo vệ ở mục 11.
 
 ### 3.6. Báo cáo vi phạm
 
@@ -108,7 +107,7 @@ Mục đích: xử lý vi phạm, bảo vệ người dùng, tuân thủ pháp l
 |---|---|---|
 | Mã nhận thông báo đẩy (Expo push token) và loại thiết bị (Android/iOS) | Gửi thông báo đẩy. Chỉ thu khi bạn cho phép thông báo | Sự đồng ý của bạn (quyền thông báo của hệ điều hành) |
 | Mã đăng nhập (token) | Giữ bạn đăng nhập. Lưu trong vùng lưu trữ an toàn của điện thoại (Keychain trên iOS, Keystore trên Android) | Thực hiện thỏa thuận |
-| Địa chỉ IP | Giới hạn số yêu cầu để chống dò mật khẩu và spam. Chỉ giữ tạm trong bộ nhớ máy chủ, tối đa 1 giờ, **không** ghi vào cơ sở dữ liệu | Lợi ích an toàn; bảo mật hệ thống |
+| Địa chỉ IP | Giới hạn số yêu cầu để chống dò mật khẩu và spam. Chỉ giữ tạm trong bộ nhớ máy chủ, tối đa 1 giờ, **không** ghi vào cơ sở dữ liệu | Thực hiện thỏa thuận sử dụng dịch vụ; sự đồng ý của bạn |
 
 Nhà cung cấp máy chủ có thể tự ghi nhật ký truy cập (ví dụ địa chỉ IP, thời gian) theo cấu hình của họ. Thời gian giữ nhật ký này theo nhà cung cấp và theo pháp luật.
 
@@ -118,6 +117,19 @@ Nhà cung cấp máy chủ có thể tự ghi nhật ký truy cập (ví dụ đ
 - **Thông báo:** để gửi thông báo đẩy. Bạn tắt được bất cứ lúc nào trong cài đặt của điện thoại.
 
 Ứng dụng không dùng vị trí, danh bạ, micro hay camera.
+
+### 3.9. Sự đồng ý của bạn
+
+Khi bạn đánh dấu đồng ý lúc đăng ký và bấm tạo tài khoản, bạn đồng ý với các việc dưới đây. Mỗi việc có một mục đích riêng. Không việc nào dùng để quảng cáo.
+
+1. **Lưu và hiển thị** hồ sơ, bài viết, bình luận, story và các tương tác của bạn (mục 3 và 7).
+2. **Gửi và lưu tin nhắn** của bạn cho người nhận (mục 3.5).
+3. **Kiểm tra tự động nội dung tin nhắn:** máy chủ đọc ảnh để làm mờ ảnh nhạy cảm, và đọc chữ để cảnh báo hoặc chặn tin có dấu hiệu lừa đảo (mục 5.1 và 5.2).
+4. **Cho quản trị viên xem cuộc trò chuyện đã bị báo cáo**, gồm cả tin của bạn và bản chụp tối đa 50 tin gần nhất, để xử lý vi phạm (mục 3.6 và 6.3).
+5. **Lưu lịch sử xem video ngắn** để sắp xếp video (mục 3.4).
+6. **Chuyển dữ liệu ra nước ngoài** tới các bên ở mục 9.
+
+Bạn có thể rút lại sự đồng ý bất cứ lúc nào theo mục 12. Rút lại có thể làm một số tính năng không dùng được. Im lặng hoặc không phản hồi không được coi là đồng ý.
 
 ---
 
@@ -146,6 +158,7 @@ Chúng tôi dùng một số xử lý tự động để giữ an toàn. Không 
   - Người gửi thấy dòng báo ảnh đã được làm mờ với người nhận.
   - Ảnh không đọc được cũng bị coi là nhạy cảm.
   - Mô hình có thể đánh giá nhầm. Ảnh bị làm mờ nhầm chỉ cần chạm để xem.
+- **Căn cứ:** sự đồng ý của bạn ở mục 3.9.
 - **Hiện chưa áp dụng** cho ảnh và video trong bài viết, story, ảnh đại diện, ảnh bìa.
 
 ### 5.2. Cảnh báo lừa đảo và chặn thông tin liên lạc
@@ -198,7 +211,7 @@ Khi một người bạn chưa theo dõi nhắn cho bạn, tin của họ nằm 
 
 Danh tính thật chỉ được dùng hoặc tiết lộ trong các trường hợp sau:
 
-1. **Khi cuộc trò chuyện bị báo cáo.** Quản trị viên xem danh tính thật và bản chụp tin nhắn để xử lý. Ngay khi bị báo cáo:
+1. **Khi cuộc trò chuyện bị báo cáo** (bạn đã đồng ý việc này ở mục 3.9). Quản trị viên xem danh tính thật và bản chụp tin nhắn để xử lý. Ngay khi bị báo cáo:
    - cuộc trò chuyện ẩn danh đóng lại;
    - người gửi tạm mất quyền nhắn ẩn danh cho tới khi quản trị viên xem xét.
 
@@ -229,13 +242,13 @@ Chúng tôi **không bán** dữ liệu cá nhân. Chúng tôi chỉ chia sẻ t
 | Bên | Vai trò | Dữ liệu liên quan | Nơi đặt dữ liệu |
 |---|---|---|---|
 | Supabase, Inc. | Cơ sở dữ liệu PostgreSQL | Toàn bộ dữ liệu ở mục 3, trừ tệp ảnh, video | Singapore (vùng ap-southeast-1) |
-| [NHÀ CUNG CẤP LƯU TRỮ TỆP] | Kho tệp theo chuẩn S3 | Ảnh, video bài viết, story, ảnh đại diện, ảnh bìa, ảnh tin nhắn | [VỊ TRÍ LƯU TRỮ TỆP] |
-| [NHÀ CUNG CẤP MÁY CHỦ API] | Chạy máy chủ ứng dụng | Mọi dữ liệu đi qua máy chủ; nhật ký truy cập của nhà cung cấp | [VỊ TRÍ MÁY CHỦ API] |
-| [NHÀ CUNG CẤP EMAIL] | Gửi email qua SMTP | Email của bạn, mã xác minh, mã đặt lại mật khẩu | [VỊ TRÍ NHÀ CUNG CẤP EMAIL] |
+| [ĐIỀN: NHÀ CUNG CẤP KHO TỆP (AWS S3, Cloudflare R2 hoặc MinIO tự chạy)] | Kho tệp theo chuẩn S3 | Ảnh, video bài viết, story, ảnh đại diện, ảnh bìa, ảnh tin nhắn | [ĐIỀN: NƯỚC VÀ VÙNG ĐẶT KHO TỆP] |
+| [ĐIỀN: NHÀ CUNG CẤP MÁY CHỦ CHẠY API] | Chạy máy chủ ứng dụng | Mọi dữ liệu đi qua máy chủ; nhật ký truy cập của nhà cung cấp | [ĐIỀN: NƯỚC VÀ VÙNG ĐẶT MÁY CHỦ API] |
+| Google LLC (Gmail SMTP) [KIỂM TRA: đổi nếu bản chính thức dùng dịch vụ email khác] | Gửi email qua SMTP | Email của bạn, mã xác minh, mã đặt lại mật khẩu | Hoa Kỳ và các nơi khác theo hạ tầng của Google |
 | Expo (650 Industries, Inc.) | Dịch vụ chuyển thông báo đẩy | Mã nhận thông báo; tiêu đề và nội dung thông báo (xem lưu ý dưới bảng) | Hoa Kỳ |
 | Apple Inc. (APNs) và Google LLC (Firebase Cloud Messaging) | Đưa thông báo đẩy tới iPhone và điện thoại Android | Như dòng trên | Hoa Kỳ và các nơi khác theo hạ tầng của họ |
 
-Chúng tôi yêu cầu các bên này chỉ xử lý dữ liệu để cung cấp dịch vụ cho chúng tôi, và bảo vệ dữ liệu ở mức không thấp hơn chính sách này.
+Các bên này xử lý dữ liệu theo điều khoản dịch vụ và chính sách bảo mật của chính họ. Chúng tôi chỉ gửi cho họ phần dữ liệu cần thiết để dịch vụ chạy.
 
 **Lưu ý về thông báo đẩy:**
 
@@ -261,7 +274,7 @@ Nội dung bạn đăng được hiển thị cho người dùng khác theo mụ
 
 ### 8.5. Chuyển giao doanh nghiệp
 
-Nếu [TÊN DOANH NGHIỆP] sáp nhập, bị mua lại, hoặc chuyển giao ứng dụng cho một doanh nghiệp khác, dữ liệu của bạn có thể được chuyển cho bên nhận. Khi đó:
+Nếu bên vận hành chuyển giao ứng dụng cho một cá nhân hoặc tổ chức khác, dữ liệu của bạn có thể được chuyển cho bên nhận. Khi đó:
 
 - bên nhận phải tiếp tục bảo vệ dữ liệu theo chính sách này và theo pháp luật;
 - chúng tôi báo cho bạn trong ứng dụng hoặc qua email **trước khi** việc chuyển giao có hiệu lực;
@@ -278,9 +291,9 @@ Dữ liệu của bạn được lưu và xử lý ngoài Việt Nam:
 - **Đăng nhập bằng Google:** qua Google.
 - **Kho tệp, máy chủ ứng dụng và email:** theo vị trí của nhà cung cấp ở mục 8.1.
 
-Khi đồng ý với chính sách này, bạn đồng ý cho việc chuyển dữ liệu nói trên. Chúng tôi lập hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài và thực hiện các thủ tục với cơ quan có thẩm quyền theo Luật Bảo vệ dữ liệu cá nhân và Nghị định 356/2025/NĐ-CP.
+Khi đồng ý với chính sách này, bạn đồng ý cho việc chuyển dữ liệu nói trên (mục 3.9). Chúng tôi lập hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài và gửi cơ quan chuyên trách bảo vệ dữ liệu cá nhân trong 60 ngày kể từ lần chuyển đầu tiên, theo Điều 20 Luật Bảo vệ dữ liệu cá nhân. [KIỂM TRA: chỉ giữ câu này sau khi đã lập và nộp hồ sơ, hoặc đã xác nhận được miễn. Điều 38 Luật 91/2025 không miễn hồ sơ này cho hộ kinh doanh, doanh nghiệp siêu nhỏ.]
 
-Chúng tôi cũng thực hiện nghĩa vụ lưu trữ dữ liệu tại Việt Nam khi pháp luật về an ninh mạng yêu cầu.
+Khi pháp luật về an ninh mạng yêu cầu lưu dữ liệu tại Việt Nam, chúng tôi sẽ thực hiện. [KIỂM TRA: Luật An ninh mạng 116/2025 và Nghị định 333/2026 chưa được đối chiếu với trường hợp của Clover.]
 
 ---
 
@@ -290,7 +303,7 @@ Chúng tôi cũng thực hiện nghĩa vụ lưu trữ dữ liệu tại Việt 
 |---|---|
 | Tài khoản và hồ sơ | Bạn xóa tài khoản |
 | Ảnh đại diện, ảnh bìa | Bạn gỡ hoặc thay ảnh (tệp cũ bị xóa), hoặc xóa tài khoản |
-| Bài viết | Bạn xóa bài thì bài bị ẩn ngay với mọi người. **Hiện nay**, nội dung và tệp ảnh, video của bài đã xóa vẫn được giữ trên máy chủ cho tới khi bạn xóa tài khoản. Bạn có thể yêu cầu xóa hẳn qua [EMAIL BẢO VỆ DỮ LIỆU] |
+| Bài viết | Bạn xóa bài thì bài bị ẩn ngay với mọi người. **Hiện nay**, nội dung và tệp ảnh, video của bài đã xóa vẫn được giữ trên máy chủ cho tới khi bạn xóa tài khoản. Bạn có thể yêu cầu xóa hẳn qua [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU] |
 | Bài viết bị quản trị viên gỡ | Như bài bạn tự xóa: bị ẩn, dữ liệu còn giữ để xử lý khiếu nại cho tới khi tài khoản bị xóa |
 | Bình luận | Bạn xóa (xóa hẳn ngay), hoặc xóa tài khoản |
 | Story | Story chỉ hiện 24 giờ. **Hiện nay**, dữ liệu và tệp của story hết hạn vẫn được giữ cho tới khi bạn xóa story hoặc xóa tài khoản |
@@ -299,10 +312,12 @@ Chúng tôi cũng thực hiện nghĩa vụ lưu trữ dữ liệu tại Việt 
 | Mã xác minh, mã đặt lại mật khẩu | Mã hết hiệu lực sau 5 phút. Bản ghi (dạng băm) được giữ tới khi bạn xóa tài khoản |
 | Mã nhận thông báo đẩy | Bạn đăng xuất trên thiết bị đó, hoặc xóa tài khoản |
 | Báo cáo bạn gửi | Bạn xóa tài khoản |
-| Báo cáo người khác gửi về bạn, kèm bản chụp tin nhắn | [THỜI HẠN GIỮ BÁO CÁO] kể từ khi xử lý xong, kể cả khi bạn đã xóa tài khoản. Lý do: giải quyết khiếu nại, phòng chống tái phạm, trả lời yêu cầu của cơ quan có thẩm quyền |
+| Báo cáo người khác gửi về bạn, kèm bản chụp tin nhắn | Tối đa 12 tháng kể từ khi xử lý xong, kể cả khi bạn đã xóa tài khoản. Việc xóa hiện làm thủ công. Lý do: giải quyết khiếu nại, phòng chống tái phạm, trả lời yêu cầu của cơ quan có thẩm quyền |
 | Tài khoản bị khóa | Giữ nguyên trong thời gian bị khóa. Bạn vẫn có quyền yêu cầu xóa (mục 13) |
 | Địa chỉ IP dùng để giới hạn tần suất | Tối đa 1 giờ, chỉ trong bộ nhớ |
-| Bản sao lưu cơ sở dữ liệu | Dữ liệu đã xóa còn trong bản sao lưu tới khi bản đó hết hạn, tối đa [THỜI HẠN SAO LƯU]. Bản sao lưu chỉ dùng để khôi phục khi có sự cố |
+| Bản sao lưu cơ sở dữ liệu | Dữ liệu đã xóa còn trong bản sao lưu tới khi bản đó hết hạn, tối đa 7 ngày. Bản sao lưu chỉ dùng để khôi phục khi có sự cố |
+
+[KIỂM TRA: (1) 12 tháng là mức kế hoạch E2 đề xuất. Code chưa có tác vụ tự xóa, nên người vận hành phải xóa tay đúng hạn. (2) Supabase chỉ có sao lưu tự động ở gói trả phí, gói Pro giữ 7 ngày, gói miễn phí không có. Xác nhận gói đang dùng.]
 
 Pháp luật có thể buộc chúng tôi giữ một số dữ liệu lâu hơn. Khi đó chúng tôi chỉ giữ phần dữ liệu cần thiết, trong thời hạn luật định.
 
@@ -313,7 +328,7 @@ Pháp luật có thể buộc chúng tôi giữ một số dữ liệu lâu hơn
 Các biện pháp đang áp dụng:
 
 - Mật khẩu lưu dạng băm bcrypt. Mã xác minh lưu dạng băm, hết hạn sau 5 phút, giới hạn số lần nhập sai.
-- Kết nối giữa ứng dụng và máy chủ dùng HTTPS trong bản phát hành.
+- Kết nối giữa ứng dụng và máy chủ dùng HTTPS trong bản phát hành. [KIỂM TRA: chỉ giữ khi bản chính thức đã bật HTTPS cho API và kho tệp. Môi trường thử hiện dùng HTTP.]
 - Mã đăng nhập trên điện thoại nằm trong vùng lưu trữ an toàn của hệ điều hành. Phiên đăng nhập hết hạn sau 30 ngày.
 - Ảnh tin nhắn nằm trong kho riêng tư, chỉ mở được bằng đường dẫn có chữ ký hết hạn sau 1 giờ. Chỉ hai người trong cuộc trò chuyện nhận được đường dẫn.
 - Ảnh tin nhắn được kiểm tra ngay trên máy chủ, không gửi ra ngoài.
@@ -338,18 +353,18 @@ Theo Luật Bảo vệ dữ liệu cá nhân, bạn có các quyền dưới đ�
 
 | Quyền | Cách làm hôm nay |
 |---|---|
-| **Được biết** về việc xử lý dữ liệu | Đọc chính sách này. Hỏi thêm qua [EMAIL BẢO VỆ DỮ LIỆU] |
+| **Được biết** về việc xử lý dữ liệu | Đọc chính sách này. Hỏi thêm qua [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU] |
 | **Truy cập**: xem dữ liệu của bạn | Xem hồ sơ, bài viết, tin nhắn, người theo dõi, người đã chặn ngay trong ứng dụng. Muốn nhận bản liệt kê đầy đủ (ví dụ lịch sử xem video), gửi yêu cầu qua email. Việc này hiện làm thủ công |
 | **Chỉnh sửa** | Sửa tên hiển thị, tên người dùng, tiểu sử, ảnh đại diện, ảnh bìa, chế độ riêng tư, cài đặt tin ẩn danh trong ứng dụng. Sửa bài viết và bình luận của bạn. Đổi mật khẩu trong Cài đặt. Đổi email hoặc sửa ngày sinh khai nhầm: gửi yêu cầu qua email (làm thủ công, có thể cần xác minh) |
 | **Xóa** | Xóa bài viết, bình luận, story; gỡ ảnh đại diện, ảnh bìa; xóa toàn bộ tài khoản trong ứng dụng (mục 13). Xóa hẳn bài viết đã xóa, story đã hết hạn, hoặc dữ liệu cụ thể khác: gửi yêu cầu qua email (làm thủ công) |
 | **Rút lại sự đồng ý** | Tắt thông báo trong cài đặt điện thoại. Tắt nhận tin ẩn danh. Bật tài khoản riêng tư. Rút lại toàn bộ: xóa tài khoản. Việc rút lại không ảnh hưởng tới việc xử lý đã làm trước đó |
 | **Hạn chế xử lý, phản đối xử lý** | Gửi yêu cầu qua email, nêu dữ liệu và lý do. Làm thủ công |
 | **Nhận bản sao dữ liệu** (để lưu hoặc chuyển đi nơi khác) | Ứng dụng **chưa** có nút tải dữ liệu. Gửi yêu cầu qua email; chúng tôi chuẩn bị bản sao bằng tay ở dạng tệp đọc được bằng máy (ví dụ JSON) |
-| **Khiếu nại, tố cáo, khởi kiện; yêu cầu bồi thường** | Gửi khiếu nại tới [EMAIL BẢO VỆ DỮ LIỆU]. Bạn cũng có quyền khiếu nại tới cơ quan nhà nước hoặc khởi kiện (mục 18) |
+| **Khiếu nại, tố cáo, khởi kiện; yêu cầu bồi thường** | Gửi khiếu nại tới [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]. Bạn cũng có quyền khiếu nại tới cơ quan nhà nước hoặc khởi kiện (mục 18) |
 
 **Cách gửi yêu cầu:**
 
-- Gửi email tới [EMAIL BẢO VỆ DỮ LIỆU] **từ email đăng ký tài khoản**. Nêu tên người dùng và yêu cầu cụ thể.
+- Gửi email tới [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU] **từ email đăng ký tài khoản**. Nêu tên người dùng và yêu cầu cụ thể.
 - Chúng tôi có thể hỏi thêm thông tin để xác minh đúng là bạn trước khi làm. Mục đích là không giao dữ liệu cho người khác.
 
 **Thời hạn trả lời:** chúng tôi xác nhận đã nhận yêu cầu và xử lý trong thời hạn Nghị định 356/2025/NĐ-CP quy định. Cụ thể:
@@ -368,7 +383,7 @@ Theo Luật Bảo vệ dữ liệu cá nhân, bạn có các quyền dưới đ�
 
 **Cách xóa trong ứng dụng:** vào **Cài đặt > Xoá tài khoản**. Bạn xác nhận bằng mật khẩu. Nếu tài khoản chỉ đăng nhập bằng Google, bạn gõ lại tên người dùng.
 
-**Xóa qua web hoặc email (không cần ứng dụng):** mở [ĐƯỜNG DẪN XÓA TÀI KHOẢN], hoặc gửi email từ địa chỉ đăng ký tới [EMAIL BẢO VỆ DỮ LIỆU] với tiêu đề "Yêu cầu xóa tài khoản". Cách này dành cho cả tài khoản bị khóa không đăng nhập được. Chúng tôi xác minh và xóa thủ công trong thời hạn ở mục 12.
+**Xóa qua web hoặc email (không cần ứng dụng):** mở [ĐIỀN: ĐƯỜNG DẪN XÓA TÀI KHOẢN], hoặc gửi email từ địa chỉ đăng ký tới [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU] với tiêu đề "Yêu cầu xóa tài khoản". Cách này dành cho cả tài khoản bị khóa không đăng nhập được. Chúng tôi xác minh và xóa thủ công trong thời hạn ở mục 12.
 
 **Việc xóa có hiệu lực ngay và không khôi phục được.**
 
@@ -396,7 +411,7 @@ Theo Luật Bảo vệ dữ liệu cá nhân, bạn có các quyền dưới đ�
 - Nội dung người khác đã tự lưu lại, ví dụ bằng ảnh chụp màn hình.
 - Ảnh đại diện Google của bạn vẫn nằm ở Google, vì đó không phải tệp của chúng tôi.
 
-Nếu một tệp không xóa được vì lỗi kỹ thuật, nó có thể còn trong kho. Bạn có thể yêu cầu kiểm tra và xóa qua [EMAIL BẢO VỆ DỮ LIỆU].
+Nếu một tệp không xóa được vì lỗi kỹ thuật, nó có thể còn trong kho. Bạn có thể yêu cầu kiểm tra và xóa qua [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU].
 
 ---
 
@@ -406,7 +421,7 @@ Nếu một tệp không xóa được vì lỗi kỹ thuật, nó có thể cò
 - **Khi đăng ký bằng email:** bạn phải nhập ngày sinh. Nếu chưa đủ 18 tuổi, tài khoản không được tạo.
 - **Khi đăng ký bằng Google, hoặc tài khoản chưa có ngày sinh:** bạn phải khai ngày sinh trước khi dùng ứng dụng. Ngày sinh chỉ khai được một lần. Khai dưới 18 tuổi thì tài khoản bị **khóa vì tuổi**: không đăng nhập được, dữ liệu không bị xóa tự động.
 - Ngày sinh do người dùng tự khai. Chúng tôi không kiểm tra giấy tờ tùy thân.
-- Nếu bạn là cha mẹ hoặc người giám hộ và biết một người dưới 18 tuổi đang dùng ứng dụng, hãy báo cho chúng tôi qua [EMAIL BẢO VỆ DỮ LIỆU]. Chúng tôi sẽ khóa tài khoản đó và xóa dữ liệu theo yêu cầu của bạn.
+- Nếu bạn là cha mẹ hoặc người giám hộ và biết một người dưới 18 tuổi đang dùng ứng dụng, hãy báo cho chúng tôi qua [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]. Chúng tôi sẽ khóa tài khoản đó và xóa dữ liệu theo yêu cầu của bạn.
 - Người dùng khai nhầm ngày sinh có thể liên hệ để được xem xét mở khóa. Chúng tôi có thể yêu cầu xác minh.
 
 ---
@@ -415,7 +430,7 @@ Nếu một tệp không xóa được vì lỗi kỹ thuật, nó có thể cò
 
 - Ứng dụng trên Android và iOS **không dùng cookie** và không dùng công nghệ theo dõi để quảng cáo.
 - Hiện **chưa có phiên bản web chính thức** cho người dùng. Nếu có, chúng tôi cập nhật chính sách này trước khi ra mắt, gồm cả cách bạn từ chối cookie không cần thiết.
-- Trang chính sách công khai tại [ĐƯỜNG DẪN CHÍNH SÁCH] không dùng cookie theo dõi.
+- Trang chính sách công khai tại [ĐIỀN: ĐƯỜNG DẪN CHÍNH SÁCH] không dùng cookie theo dõi.
 
 ---
 
@@ -423,16 +438,16 @@ Nếu một tệp không xóa được vì lỗi kỹ thuật, nó có thể cò
 
 - Khi thay đổi chính sách, chúng tôi cập nhật ngày hiệu lực ở đầu trang.
 - Với thay đổi quan trọng (ví dụ: thu thập loại dữ liệu mới, dùng cho mục đích mới, chia sẻ với bên mới), chúng tôi báo trong ứng dụng hoặc qua email **trước khi** thay đổi có hiệu lực.
-- Khi pháp luật yêu cầu, chúng tôi xin lại sự đồng ý của bạn.
+- Với thay đổi về dữ liệu cá nhân (loại dữ liệu mới, mục đích mới, bên nhận mới), chúng tôi xin lại sự đồng ý của bạn trước khi áp dụng. Im lặng hoặc không phản hồi không được coi là đồng ý.
 - Nếu không đồng ý, bạn có thể ngừng dùng và xóa tài khoản.
 
 ---
 
 ## 17. Liên hệ
 
-- **Về dữ liệu cá nhân:** [EMAIL BẢO VỆ DỮ LIỆU]
-- **Liên hệ chung:** [EMAIL LIÊN HỆ]
-- **Thư gửi tới:** [TÊN DOANH NGHIỆP], [ĐỊA CHỈ]
+- **Về dữ liệu cá nhân:** [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]
+- **Liên hệ chung:** [ĐIỀN: EMAIL LIÊN HỆ]
+- **Thư gửi tới:** [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH], [ĐIỀN: ĐỊA CHỈ LIÊN HỆ]
 
 ---
 

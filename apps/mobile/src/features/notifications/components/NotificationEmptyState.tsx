@@ -1,27 +1,18 @@
-import { StyleSheet } from 'react-native';
-
-import { ClayText } from '../../../components/ui/ClayText';
-import { clayColors } from '../../../theme/colors';
-import { clayDimensions } from '../../../theme/spacing';
+import { EmptyState } from '../../../components/common/EmptyState';
 
 type NotificationEmptyStateProps = {
   activeTab: 'all' | 'unread';
 };
 
-/** One sentence in the list's place; the header and the filter stay above it. */
+/** Nothing to show: the header and the filter stay above it. */
 export function NotificationEmptyState({ activeTab }: NotificationEmptyStateProps) {
-  return (
-    <ClayText style={styles.text} variant="body">
-      {activeTab === 'unread'
-        ? 'Bạn đã đọc hết thông báo.'
-        : 'Chưa có thông báo. Khi có người thích, bình luận hoặc theo dõi bạn, bạn sẽ thấy ở đây.'}
-    </ClayText>
+  return activeTab === 'unread' ? (
+    <EmptyState icon="Check" text="Không còn thông báo nào chưa đọc." title="Bạn đã đọc hết thông báo" />
+  ) : (
+    <EmptyState
+      icon="Bell"
+      text="Khi có người thích, bình luận hoặc theo dõi bạn, bạn sẽ thấy ở đây."
+      title="Chưa có thông báo"
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  text: {
-    color: clayColors.textSecondary,
-    padding: clayDimensions.gutter,
-  },
-});

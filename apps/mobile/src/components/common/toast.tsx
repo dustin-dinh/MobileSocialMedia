@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Animated, StyleSheet } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { clayColors } from '../../theme/colors';
+import { clayMotion, useReducedMotion } from '../../theme/motion';
 import { clayRadii, claySpacing } from '../../theme/spacing';
 import { ClayIcon } from '../icons/ClayIcon';
 import { ClaySurface } from '../ui/ClaySurface';
 import { ClayText } from '../ui/ClayText';
+import { themed } from '../../theme/themed';
 
 type ToastTone = 'error' | 'success';
 type Toast = { id: number; text: string; tone: ToastTone };
@@ -36,6 +38,7 @@ export function ToastHost({ bottomOffset = 72 }: { bottomOffset?: number }) {
   const insets = useSafeAreaInsets();
   const [toast, setToast] = useState<Toast | null>(null);
   const opacity = useRef(new Animated.Value(0)).current;
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     hosts.push(setToast);
@@ -50,10 +53,15 @@ export function ToastHost({ bottomOffset = 72 }: { bottomOffset?: number }) {
       return;
     }
 
-    Animated.timing(opacity, { duration: 160, toValue: 1, useNativeDriver: true }).start();
+    Animated.timing(opacity, {
+      duration: clayMotion.base,
+      easing: clayMotion.easeOut,
+      toValue: 1,
+      useNativeDriver: true,
+    }).start();
 
     const timer = setTimeout(() => {
-      Animated.timing(opacity, { duration: 200, toValue: 0, useNativeDriver: true }).start(
+      Animated.timing(opacity, { duration: clayMotion.fast, toValue: 0, useNativeDriver: true }).start(
         ({ finished }) => {
           if (finished) {
             setToast((current) => (current?.id === toast.id ? null : current));
@@ -75,15 +83,24 @@ export function ToastHost({ bottomOffset = 72 }: { bottomOffset?: number }) {
     <Animated.View
       accessibilityLiveRegion="polite"
       pointerEvents="none"
-      style={[styles.host, { bottom: insets.bottom + bottomOffset, opacity }]}
+      style={[
+        styles.host,
+        { bottom: insets.bottom + bottomOffset, opacity },
+        // It rises a few px as it fades in; under reduced motion it only fades.
+        reduced
+          ? null
+          : { transform: [{ translateY: opacity.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] },
+      ]}
     >
-      <ClaySurface variant="dialog" borderRadius={clayRadii.pill} style={styles.toast}>
-        <ClayIcon
-          color={isError ? clayColors.error : clayColors.success}
-          name={isError ? 'WarningCircle' : 'Check'}
-          size={18}
-          weight="bold"
-        />
+      <ClaySurface variant="dialog" borderRadius={clayRadii.card} style={styles.toast}>
+        <View style={[styles.mark, isError && styles.markError]}>
+          <ClayIcon
+            color={isError ? clayColors.error : clayColors.success}
+            name={isError ? 'WarningCircle' : 'Check'}
+            size={16}
+            weight="bold"
+          />
+        </View>
         <ClayText variant="caption" style={styles.text}>
           {toast.text}
         </ClayText>
@@ -92,12 +109,23 @@ export function ToastHost({ bottomOffset = 72 }: { bottomOffset?: number }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   host: {
     alignItems: 'center',
     left: claySpacing.base,
     position: 'absolute',
     right: claySpacing.base,
+  },
+  mark: {
+    alignItems: 'center',
+    backgroundColor: clayColors.successBg,
+    borderRadius: 12,
+    height: 24,
+    justifyContent: 'center',
+    width: 24,
+  },
+  markError: {
+    backgroundColor: clayColors.errorBg,
   },
   text: {
     color: clayColors.text,
@@ -106,8 +134,10 @@ const styles = StyleSheet.create({
   toast: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: claySpacing.sm,
-    paddingHorizontal: claySpacing.base,
+    gap: claySpacing.md,
+    maxWidth: 420,
+    paddingLeft: claySpacing.md,
+    paddingRight: claySpacing.base,
     paddingVertical: claySpacing.md,
   },
-});
+}));

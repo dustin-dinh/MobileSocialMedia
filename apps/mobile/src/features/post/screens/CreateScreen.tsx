@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
@@ -10,6 +10,7 @@ import {
   View,
   TextStyle,
 } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 
@@ -22,16 +23,18 @@ import { useImagePicker } from '../hooks/useImagePicker';
 import { postService } from '../services/postService';
 import { ApiError } from '../../../services/apiError';
 import { clayColors } from '../../../theme/colors';
+import { isHovered, useLayout } from '../../../theme/layout';
 import { clayRadii, clayDimensions, claySpacing } from '../../../theme/spacing';
 import { ConfirmModal } from '../../../components/common/ConfirmModal';
+import { UserAvatar } from '../../../components/common/UserAvatar';
 import { showToast } from '../../../components/common/toast';
 import { ClayButton } from '../../../components/ui/ClayButton';
 import { ClayText } from '../../../components/ui/ClayText';
 import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { fontFamilies, tabularNums } from '../../../theme/typography';
-import { Image as ExpoImage } from 'expo-image';
 import type { PostPrivacy } from '../../feed/types';
 import { PostPrivacyModal, PrivacyPill } from '../components/PostPrivacyModal';
+import { themed } from '../../../theme/themed';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -43,33 +46,6 @@ const CHAR_WARNING_THRESHOLD = 450;
 // ---------------------------------------------------------------------------
 // Sub-components
 // ---------------------------------------------------------------------------
-
-function AuthorAvatar({ avatarUrl, displayName, username }: {
-  avatarUrl: string | null;
-  displayName: string | null;
-  username: string;
-}) {
-  const initials = (displayName ?? username)
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
-  return (
-    <View style={styles.avatarHalo}>
-      {avatarUrl ? (
-        <Image source={{ uri: avatarUrl }} style={styles.avatar} />
-      ) : (
-        <View style={[styles.avatar, styles.avatarFallback]}>
-          <ClayText variant="caption" style={styles.avatarInitials}>
-            {initials}
-          </ClayText>
-        </View>
-      )}
-    </View>
-  );
-}
 
 function MediaPreview({ images, onRemove }: {
   images: Array<{ uri: string }>;
@@ -94,9 +70,9 @@ function MediaPreview({ images, onRemove }: {
             accessibilityLabel="Remove photo"
             onPress={() => onRemove(img.uri)}
             style={styles.mediaRemoveBtn}
-            hitSlop={6}
+            hitSlop={8}
           >
-            <ClayIcon name="X" size={14} weight="bold" color={clayColors.onPrimary} />
+            <ClayIcon name="X" size={16} weight="bold" color={clayColors.onPrimary} />
           </Pressable>
         </View>
       ))}
@@ -110,10 +86,42 @@ function MediaPreview({ images, onRemove }: {
 
 type CreateScreenProps = BottomTabScreenProps<MainTabParamList, 'Create'>;
 
+/** The Create tab on phones, and the `/create` page of the web build. */
 export function CreateScreen({ navigation }: CreateScreenProps) {
+  const { feedColumn, isDesktop } = useLayout();
+
+  // One tree shape at every width, so a draft survives a resize across the breakpoint.
+  return (
+    <View style={[styles.page, isDesktop && styles.pageDesktop]}>
+      <View style={[isDesktop ? styles.pageBlockDesktop : styles.page, feedColumn]}>
+        <PostComposer onDone={() => navigation.navigate('Home')} />
+      </View>
+    </View>
+  );
+}
+
+export type PostComposerHandle = {
+  /** Leaves the composer, asking first when there is a draft to lose. */
+  cancel: () => void;
+};
+
+type PostComposerProps = {
+  /** Called after posting, and after cancelling (once a draft is discarded). */
+  onDone: () => void;
+  ref?: Ref<PostComposerHandle>;
+};
+
+/**
+ * The new-post form. Phones: a header with Huỷ / Đăng and the tools above the
+ * keyboard. Desktop web (the `/create` page and the new-post dialog): a title
+ * row with a close button, and a footer row with the tools, the audience, the
+ * counter and Đăng.
+ */
+export function PostComposer({ onDone, ref }: PostComposerProps) {
   const { user } = useAuthSession();
   const insets = useSafeAreaInsets();
-  const inputRef = useRef<TextInput | null>(null);
+  const { isDesktop } = useLayout();
+  const inputRef = useRef<TextInputInstance | null>(null);
 
   const [content, setContent] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -150,17 +158,19 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
     if (hasContent) {
       setIsDiscardVisible(true);
     } else {
-      navigation.navigate('Home');
+      onDone();
     }
-  }, [hasContent, navigation]);
+  }, [hasContent, onDone]);
+
+  useImperativeHandle(ref, () => ({ cancel: handleCancel }), [handleCancel]);
 
   const handleDiscard = useCallback(() => {
     setIsDiscardVisible(false);
     setContent('');
     clearImages();
     clearVideo();
-    navigation.navigate('Home');
-  }, [clearImages, clearVideo, navigation]);
+    onDone();
+  }, [clearImages, clearVideo, onDone]);
 
   const handleSubmit = useCallback(async () => {
     if (!canSubmit || !user) {
@@ -196,8 +206,8 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
       clearImages();
       clearVideo();
 
-      // Navigate to Home tab
-      navigation.navigate('Home');
+      // Back to the feed (Home tab), or close the dialog
+      onDone();
     } catch (error) {
       console.error('Failed to create post:', error);
       showToast(
@@ -207,10 +217,22 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
     } finally {
       setIsSubmitting(false);
     }
-  }, [canSubmit, clearImages, clearVideo, content, images, navigation, privacy, user, video]);
+  }, [canSubmit, clearImages, clearVideo, content, images, onDone, privacy, user, video]);
 
   // ── Render ──────────────────────────────────────────────────────────
   const displayName = user?.displayName ?? user?.username ?? 'Bạn';
+  const privacyPill = <PrivacyPill privacy={privacy} onPress={() => setIsPrivacyModalOpen(true)} />;
+  const publishButton = (
+    <ClayButton
+      accessibilityLabel="Publish post"
+      variant="primary"
+      label="Đăng"
+      disabled={!canSubmit}
+      isLoading={isSubmitting}
+      onPress={handleSubmit}
+      size="sm"
+    />
+  );
 
   return (
     <KeyboardAvoidingView
@@ -219,32 +241,51 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
       keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
     >
       {/* ── Header ────────────────────────────────────────── */}
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 8) }]}>
-        <ClayText level={1} numberOfLines={1} variant="title" style={styles.headerTitle}>
+      <View
+        style={[
+          styles.header,
+          isDesktop ? styles.headerDesktop : { paddingTop: Math.max(insets.top, 8) },
+        ]}
+      >
+        <ClayText
+          level={1}
+          numberOfLines={1}
+          variant="title"
+          style={[styles.headerTitle, isDesktop && styles.headerTitleDesktop]}
+        >
           Bài viết mới
         </ClayText>
 
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Cancel post"
-          onPress={handleCancel}
-          hitSlop={8}
-          style={({ pressed }) => [styles.headerSideBtn, pressed && styles.headerSidePressed]}
-        >
-          <ClayText variant="button" style={styles.cancelText}>
-            Huỷ
-          </ClayText>
-        </Pressable>
+        {isDesktop ? (
+          // Desktop web: a close button here; Đăng sits in the footer row.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Cancel post"
+            onPress={handleCancel}
+            style={(state) => [
+              styles.closeBtn,
+              (state.pressed || isHovered(state)) && styles.headerSidePressed,
+            ]}
+          >
+            <ClayIcon name="X" size={20} color={clayColors.text} />
+          </Pressable>
+        ) : (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancel post"
+              onPress={handleCancel}
+              hitSlop={8}
+              style={({ pressed }) => [styles.headerSideBtn, pressed && styles.headerSidePressed]}
+            >
+              <ClayText variant="button" style={styles.cancelText}>
+                Huỷ
+              </ClayText>
+            </Pressable>
 
-        <ClayButton
-          accessibilityLabel="Publish post"
-          variant="primary"
-          label="Đăng"
-          disabled={!canSubmit}
-          isLoading={isSubmitting}
-          onPress={handleSubmit}
-          size="sm"
-        />
+            {publishButton}
+          </>
+        )}
       </View>
 
       {/* ── Body ──────────────────────────────────────────── */}
@@ -256,10 +297,10 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
         {/* Author bar */}
         <View style={styles.authorBar}>
           {user && (
-            <AuthorAvatar
+            <UserAvatar
               avatarUrl={user.avatarUrl}
-              displayName={user.displayName}
-              username={user.username}
+              name={user.displayName?.trim() || user.username}
+              size={AVATAR_SIZE}
             />
           )}
           <View style={styles.authorInfo}>
@@ -273,12 +314,7 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
                 </ClayText>
               )}
             </View>
-            <View style={styles.privacyPillWrap}>
-              <PrivacyPill
-                privacy={privacy}
-                onPress={() => setIsPrivacyModalOpen(true)}
-              />
-            </View>
+            {isDesktop ? null : <View style={styles.privacyPillWrap}>{privacyPill}</View>}
           </View>
         </View>
 
@@ -295,6 +331,22 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
           onChangeText={setContent}
           editable={!isSubmitting}
           autoFocus
+          // Desktop web: Ctrl/Cmd+Enter posts (plain Enter stays a new line in a post).
+          onKeyPress={
+            isDesktop
+              ? (event) => {
+                  const key = event.nativeEvent as typeof event.nativeEvent & {
+                    ctrlKey?: boolean;
+                    metaKey?: boolean;
+                  };
+
+                  if (key.key === 'Enter' && (key.ctrlKey || key.metaKey)) {
+                    event.preventDefault();
+                    void handleSubmit();
+                  }
+                }
+              : undefined
+          }
           textAlignVertical="top"
         />
 
@@ -326,7 +378,7 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
               onPress={clearVideo}
               style={styles.toolbarButton}
             >
-              <ClayIcon name="X" size={18} weight="bold" color={clayColors.caption} />
+              <ClayIcon name="X" size={20} weight="bold" color={clayColors.textSecondary} />
             </Pressable>
           </View>
         ) : null}
@@ -338,14 +390,16 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
       </ScrollView>
 
       {/* ── Bottom toolbar ────────────────────────────────── */}
-      <View style={[styles.toolbar, { paddingBottom: 12 }]}>
+      <View style={[styles.toolbar, { paddingBottom: 12 }, isDesktop && styles.toolbarDesktop]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Add photo"
           onPress={pickImages}
           disabled={remainingSlots <= 0 || isPicking || isSubmitting || video !== null}
-          style={[
+          style={(state) => [
             styles.toolbarButton,
+            isDesktop && styles.toolbarButtonDesktop,
+            isHovered(state) && styles.headerSidePressed,
             (remainingSlots <= 0 || isSubmitting || video !== null) &&
               styles.toolbarButtonDisabled,
           ]}
@@ -362,8 +416,10 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
           accessibilityLabel="Add video"
           onPress={pickVideo}
           disabled={images.length > 0 || isPickingVideo || isSubmitting}
-          style={[
+          style={(state) => [
             styles.toolbarButton,
+            isDesktop && styles.toolbarButtonDesktop,
+            isHovered(state) && styles.headerSidePressed,
             (images.length > 0 || isSubmitting) && styles.toolbarButtonDisabled,
           ]}
           hitSlop={8}
@@ -374,9 +430,13 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
           </ClayText>
         </Pressable>
 
-        <ClayText variant="caption" style={[styles.charCount, tabularNums, { color: charCountColor }]}>
-          {charCount}/{MAX_CONTENT_LENGTH}
-        </ClayText>
+        <View style={styles.toolbarEnd}>
+          {isDesktop ? privacyPill : null}
+          <ClayText variant="caption" style={[tabularNums, { color: charCountColor }]}>
+            {charCount}/{MAX_CONTENT_LENGTH}
+          </ClayText>
+          {isDesktop ? publishButton : null}
+        </View>
       </View>
 
       <PostPrivacyModal
@@ -405,13 +465,13 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
 // ---------------------------------------------------------------------------
 
 const AVATAR_SIZE = 40;
-const THUMB_SIZE = 120;
+const THUMB_SIZE = 112;
 
 // Web only: the browser draws its focus box with `outline-style: auto` whatever the width,
 // and React Native's style types have no `none`. The caret already marks focus here.
 const webNoFocusBox = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null;
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   authorBar: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -439,24 +499,6 @@ const styles = StyleSheet.create({
   privacyPillWrap: {
     flexShrink: 0,
   },
-  avatar: {
-    borderRadius: AVATAR_SIZE / 2,
-    height: AVATAR_SIZE,
-    width: AVATAR_SIZE,
-  },
-  avatarFallback: {
-    alignItems: 'center',
-    backgroundColor: clayColors.primarySoft,
-    justifyContent: 'center',
-  },
-  avatarHalo: {
-    borderRadius: AVATAR_SIZE / 2,
-  },
-  avatarInitials: {
-    color: clayColors.primaryInk,
-    fontSize: 14,
-    fontFamily: fontFamilies.semiBold,
-  },
   body: {
     flex: 1,
   },
@@ -466,9 +508,14 @@ const styles = StyleSheet.create({
   cancelText: {
     color: clayColors.text,
   },
-  charCount: {
-    color: clayColors.caption,
-    marginLeft: 'auto',
+  closeBtn: {
+    alignItems: 'center',
+    borderRadius: clayRadii.control,
+    height: clayDimensions.minTouchTarget,
+    justifyContent: 'center',
+    // The glyph, not its touch area, lines up with the right margin.
+    marginRight: -12,
+    width: clayDimensions.minTouchTarget,
   },
   container: {
     backgroundColor: clayColors.surface,
@@ -484,6 +531,10 @@ const styles = StyleSheet.create({
     paddingBottom: claySpacing.sm,
     paddingHorizontal: clayDimensions.gutter,
   },
+  headerDesktop: {
+    paddingBottom: claySpacing.xs,
+    paddingTop: claySpacing.xs,
+  },
   headerSideBtn: {
     alignItems: 'center',
     borderRadius: clayRadii.control,
@@ -497,20 +548,22 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     flex: 1,
-    fontSize: 20,
-    lineHeight: 26,
+  },
+  headerTitleDesktop: {
+    fontSize: 17,
+    lineHeight: 24,
   },
   mediaRemoveBtn: {
     alignItems: 'center',
     // Neutral scrim so the white cross reads on any photo.
     backgroundColor: 'rgba(20, 20, 20, 0.6)',
-    borderRadius: 12,
-    height: 24,
+    borderRadius: 14,
+    height: 28,
     justifyContent: 'center',
     position: 'absolute',
-    right: 6,
-    top: 6,
-    width: 24,
+    right: claySpacing.sm - 2,
+    top: claySpacing.sm - 2,
+    width: 28,
   },
   mediaRow: {
     gap: claySpacing.sm,
@@ -521,6 +574,7 @@ const styles = StyleSheet.create({
     flexGrow: 0,
   },
   mediaThumbnail: {
+    backgroundColor: clayColors.surfaceWell,
     borderRadius: clayRadii.media,
     height: THUMB_SIZE,
     width: THUMB_SIZE,
@@ -529,12 +583,29 @@ const styles = StyleSheet.create({
     borderRadius: clayRadii.media,
     overflow: 'hidden',
   },
+  page: {
+    flex: 1,
+  },
+  // Desktop web `/create`: the form is a white block in the feed column, on the page's ground.
+  pageBlockDesktop: {
+    backgroundColor: clayColors.surface,
+    borderColor: clayColors.border,
+    borderRadius: clayRadii.card,
+    borderWidth: 1,
+    height: 520,
+    maxHeight: '100%',
+    overflow: 'hidden',
+  },
+  pageDesktop: {
+    backgroundColor: clayColors.canvas,
+    padding: claySpacing.xl,
+  },
   textInput: {
     color: clayColors.text,
     flexGrow: 1,
     fontFamily: fontFamilies.regular,
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: 17,
+    lineHeight: 26,
     minHeight: 160,
     // The caret marks focus in this borderless writing area; no web focus box.
     outlineWidth: 0,
@@ -547,7 +618,7 @@ const styles = StyleSheet.create({
     borderTopColor: clayColors.rule,
     borderTopWidth: 1,
     flexDirection: 'row',
-    gap: claySpacing.xl,
+    gap: claySpacing.base,
     paddingHorizontal: clayDimensions.gutter,
     paddingTop: claySpacing.xs,
   },
@@ -557,8 +628,25 @@ const styles = StyleSheet.create({
     gap: claySpacing.sm,
     minHeight: clayDimensions.minTouchTarget,
   },
+  // Desktop web: room for the hover tone around the icon and its label.
+  toolbarButtonDesktop: {
+    borderRadius: clayRadii.control,
+    paddingHorizontal: claySpacing.sm,
+  },
   toolbarButtonDisabled: {
     opacity: 0.4,
+  },
+  toolbarDesktop: {
+    gap: claySpacing.sm,
+    paddingLeft: clayDimensions.gutter - claySpacing.sm,
+    paddingTop: 12,
+  },
+  // The counter (and on desktop web the audience and Đăng) at the row's far end.
+  toolbarEnd: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: claySpacing.md,
+    marginLeft: 'auto',
   },
   toolbarLabel: {
     color: clayColors.text,
@@ -572,7 +660,7 @@ const styles = StyleSheet.create({
     backgroundColor: clayColors.primaryTrack,
     borderRadius: 2,
     height: 4,
-    marginTop: 6,
+    marginTop: claySpacing.sm - 2,
     overflow: 'hidden',
   },
   videoChip: {
@@ -594,4 +682,4 @@ const styles = StyleSheet.create({
     marginTop: claySpacing.sm,
     paddingHorizontal: clayDimensions.gutter,
   },
-});
+}));

@@ -1,4 +1,8 @@
-import { createNavigationContainerRef, type LinkingOptions } from '@react-navigation/native';
+import {
+  createNavigationContainerRef,
+  getPathFromState,
+  type LinkingOptions,
+} from '@react-navigation/native';
 
 import type { MainStackParamList } from './types';
 
@@ -12,12 +16,15 @@ export const navigationRef = createNavigationContainerRef<MainStackParamList>();
  */
 export const linking: LinkingOptions<MainStackParamList> = {
   config: {
+    // A page opened by its address (e.g. /settings/password) gets the tabs under it, so Back works.
+    initialRouteName: 'Tabs',
     screens: {
       Tabs: {
         screens: { Home: '', Search: 'search', Create: 'create', Messages: 'messages', Profile: 'me' },
       },
       PostDetail: 'p/:postId',
       UserProfile: 'u/:userId',
+      FollowList: 'u/:userId/:type',
       Notifications: 'notifications',
       SavedPosts: 'saved',
       Settings: 'settings',
@@ -32,5 +39,14 @@ export const linking: LinkingOptions<MainStackParamList> = {
       NewMessage: 'messages/new',
     },
   },
+  // A screen without a path above shows as its route name with every param in the query
+  // (`/VerifyCode?email=…&challengeToken=…`, `/NewPassword?code=…`): keep those out of the
+  // address bar and browser history. Such a URL never parses back, so nothing is lost.
+  getPathFromState: (state, options) => stripUnlinkedQuery(getPathFromState(state, options)),
   prefixes: ['mobilesocial://'],
 };
+
+/** Configured paths are lowercase; an unconfigured route shows its PascalCase name. */
+export function stripUnlinkedQuery(path: string): string {
+  return /^\/[A-Z][^/?]*\?/.test(path) ? path.slice(0, path.indexOf('?')) : path;
+}

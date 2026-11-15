@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 
+import { EmptyState } from '../../../components/common/EmptyState';
 import { LoadError } from '../../../components/common/LoadError';
 import { ScreenHeader } from '../../../components/common/ScreenHeader';
 import { ClayText } from '../../../components/ui/ClayText';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import type { MainStackParamList } from '../../../navigation/types';
 import { useAppNavigation } from '../../../navigation/useAppNavigation';
 import { clayColors } from '../../../theme/colors';
+import { isHovered, useLayout } from '../../../theme/layout';
 import { clayDimensions, claySpacing } from '../../../theme/spacing';
 import { tabularNums } from '../../../theme/typography';
 import { formatTimeAgo } from '../../../utils/formatTimeAgo';
@@ -15,6 +18,7 @@ import { reactionOf } from '../../feed/reactions';
 import { PeerAvatar } from '../../messages/components/PeerAvatar';
 import { ANONYMOUS_USER_ID } from '../../messages/services/messageService';
 import { storyService, type StoryReaction } from '../services/storyService';
+import { themed } from '../../../theme/themed';
 
 type StoryReactionsScreenProps = NativeStackScreenProps<MainStackParamList, 'StoryReactions'>;
 
@@ -29,6 +33,7 @@ const ANONYMOUS_AUTHOR = {
 export function StoryReactionsScreen({ route }: StoryReactionsScreenProps) {
   const { storyId } = route.params;
   const navigation = useAppNavigation();
+  const { feedColumn } = useLayout();
   const [reactions, setReactions] = useState<StoryReaction[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -59,7 +64,7 @@ export function StoryReactionsScreen({ route }: StoryReactionsScreenProps) {
         accessibilityRole={item.user ? 'button' : 'text'}
         disabled={!item.user}
         onPress={() => item.user && navigation.openProfile(item.user.id)}
-        style={styles.row}
+        style={(state) => [styles.row, isHovered(state) && styles.rowHover]}
       >
         <PeerAvatar peer={author} size={40} />
         <View style={styles.rowText}>
@@ -81,18 +86,31 @@ export function StoryReactionsScreen({ route }: StoryReactionsScreenProps) {
     <View style={styles.container}>
       <ScreenHeader onBack={navigation.back} title="Cảm xúc về tin" />
       {isLoading ? (
-        <ActivityIndicator color={clayColors.caption} style={styles.loading} />
+        <View style={feedColumn}>
+          {[0, 1, 2, 3].map((item) => (
+            <View key={item} style={styles.row}>
+              <Skeleton circle width={40} />
+              <View style={styles.rowText}>
+                <Skeleton height={14} width="45%" />
+                <Skeleton height={12} style={styles.skeletonTime} width="25%" />
+              </View>
+            </View>
+          ))}
+        </View>
       ) : loadFailed && reactions.length === 0 ? (
         <LoadError onRetry={load} />
       ) : (
         <FlatList
+          contentContainerStyle={feedColumn}
           data={reactions}
           initialNumToRender={15}
           keyExtractor={(item, index) => `${item.user?.id ?? 'anonymous'}-${item.createdAt}-${index}`}
           ListEmptyComponent={
-            <ClayText style={styles.empty} variant="body">
-              Chưa có ai thả cảm xúc về tin này.
-            </ClayText>
+            <EmptyState
+              icon="Heart"
+              text="Khi có người thả cảm xúc về tin này, bạn sẽ thấy họ ở đây."
+              title="Chưa có cảm xúc nào"
+            />
           }
           ListHeaderComponent={
             <View style={styles.summary}>
@@ -112,7 +130,7 @@ export function StoryReactionsScreen({ route }: StoryReactionsScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     backgroundColor: clayColors.canvas,
     flex: 1,
@@ -120,13 +138,6 @@ const styles = StyleSheet.create({
   // A reaction glyph is the row's data; it sits in the trailing slot.
   emoji: {
     lineHeight: 28,
-  },
-  empty: {
-    paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: claySpacing.base,
-  },
-  loading: {
-    marginTop: claySpacing.xxl,
   },
   // 40px avatar + 24px: a two-line row with media.
   row: {
@@ -139,8 +150,15 @@ const styles = StyleSheet.create({
     minHeight: 64,
     paddingHorizontal: clayDimensions.gutter,
   },
+  // Mouse only (the web build); UserRow uses the same tone.
+  rowHover: {
+    backgroundColor: clayColors.surfaceWell,
+  },
   rowText: {
     flex: 1,
+  },
+  skeletonTime: {
+    marginTop: claySpacing.xs,
   },
   summary: {
     gap: claySpacing.xs,
@@ -150,4 +168,4 @@ const styles = StyleSheet.create({
   time: {
     ...tabularNums,
   },
-});
+}));

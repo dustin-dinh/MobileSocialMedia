@@ -10,15 +10,20 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 
 import { ActionSheet, type ActionSheetOption } from '../../../components/common/ActionSheet';
 import { ConfirmModal } from '../../../components/common/ConfirmModal';
 import { UserAvatar } from '../../../components/common/UserAvatar';
 import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayButton } from '../../../components/ui/ClayButton';
+import { EmptyState } from '../../../components/common/EmptyState';
+import { LoadError } from '../../../components/common/LoadError';
 import { ClayText } from '../../../components/ui/ClayText';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import { useAppNavigation } from '../../../navigation/useAppNavigation';
 import { clayColors } from '../../../theme/colors';
+import { isHovered, useLayout } from '../../../theme/layout';
 import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { fontFamilies } from '../../../theme/typography';
 import { useAuthSession } from '../../auth/authSession';
@@ -28,36 +33,47 @@ import type { ReportTarget } from '../../report/reportService';
 import { useCommentThread, type CommentRow } from '../hooks/useCommentThread';
 import type { PostComment } from '../types';
 import { CommentItem } from './CommentItem';
+import { themed } from '../../../theme/themed';
 
 function CommentEmptyState() {
   return (
-    <View style={styles.emptyContainer}>
-      <ClayText variant="body" style={styles.emptyText}>
-        Chưa có bình luận nào. Bình luận đầu tiên sẽ hiện ở đây.
-      </ClayText>
+    <EmptyState
+      icon="ChatCircle"
+      style={styles.emptyContainer}
+      text="Hãy là người đầu tiên bình luận."
+      title="Chưa có bình luận nào"
+    />
+  );
+}
+
+/** Loading rows in the shape of comments: avatar, a name, two lines of text. */
+function CommentSkeleton() {
+  return (
+    <View accessibilityLabel="Đang tải bình luận" accessibilityRole="progressbar" style={styles.skeletonList}>
+      {[0, 1, 2].map((index) => (
+        <View key={index} style={styles.skeletonRow}>
+          <Skeleton circle width={32} />
+          <View style={styles.skeletonText}>
+            <Skeleton height={12} width="30%" />
+            <Skeleton height={14} />
+            <Skeleton height={14} width={index === 1 ? '40%' : '75%'} />
+          </View>
+        </View>
+      ))}
     </View>
   );
 }
 
 function CommentLoadError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <View style={styles.emptyContainer}>
-      <ClayText variant="body" style={styles.emptyText}>
-        Không tải được bình luận.
-      </ClayText>
-      <ClayButton
-        accessibilityLabel="Tải lại bình luận"
-        onPress={onRetry}
-        size="sm"
-        style={styles.retryButton}
-        title="Thử lại"
-        variant="secondary"
-      />
-    </View>
-  );
+  return <LoadError message="Kiểm tra kết nối mạng rồi thử lại." onRetry={onRetry} title="Không tải được bình luận" />;
 }
 
 export type CommentThreadProps = {
+  /**
+   * The thread is a page of its own (post detail), not a sheet: on desktop web
+   * the list and the input bar form one block in the feed column.
+   */
+  asPage?: boolean;
   /** Extra bottom padding for the input bar (safe area of the host). */
   bottomInset?: number;
   /** Scroll to this comment once the list has loaded (opened from a notification). */
@@ -76,6 +92,7 @@ export type CommentThreadProps = {
  * Post detail screen.
  */
 export function CommentThread({
+  asPage = false,
   bottomInset = 0,
   focusCommentId,
   header = null,
@@ -83,11 +100,15 @@ export function CommentThread({
   onCountChange,
   post,
 }: CommentThreadProps) {
+  const { feedColumn, isDesktop } = useLayout();
+  // Set on desktop web when the thread is a page; undefined on phones and in the dialog.
+  const pageColumn = asPage ? feedColumn : undefined;
+  const [isInputFocused, setIsInputFocused] = useState(false);
   const { user } = useAuthSession();
   const navigation = useAppNavigation();
   const thread = useCommentThread(post, true);
   const listRef = useRef<FlatList<CommentRow>>(null);
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<TextInputInstance>(null);
   const [menuComment, setMenuComment] = useState<PostComment | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<PostComment | null>(null);
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
@@ -222,28 +243,25 @@ export function CommentThread({
     <>
       {/* ── Comment List ─────────────────────────────── */}
       {thread.isLoading && !header ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="small" color={clayColors.caption} />
-          <ClayText variant="caption" style={styles.loadingText}>
-            Đang tải bình luận...
-          </ClayText>
-        </View>
+        <CommentSkeleton />
       ) : (
         <FlatList
           ref={listRef}
           initialNumToRender={6}
           maxToRenderPerBatch={6}
           windowSize={7}
-          contentContainerStyle={
-            thread.rows.length === 0 && !header ? styles.emptyListContent : styles.listContent
-          }
+          contentContainerStyle={[
+            thread.rows.length === 0 && !header ? styles.emptyListContent : styles.listContent,
+            pageColumn,
+            pageColumn && styles.pageList,
+          ]}
           data={thread.rows}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => item.id}
           ListEmptyComponent={
             thread.isLoading ? (
-              <ActivityIndicator color={clayColors.caption} style={styles.inlineLoading} />
+              <CommentSkeleton />
             ) : thread.loadFailed ? (
               <CommentLoadError onRetry={() => void thread.refresh()} />
             ) : (
@@ -253,9 +271,9 @@ export function CommentThread({
           ListFooterComponent={
             thread.isLoadingMore ? (
               <ActivityIndicator color={clayColors.caption} style={styles.inlineLoading} />
-            ) : null
+            ) : undefined
           }
-          ListHeaderComponent={header}
+          ListHeaderComponent={header ?? undefined}
           onEndReached={thread.loadMore}
           onEndReachedThreshold={0.5}
           // A row's height varies, so a failed jump is retried once it is measured.
@@ -272,14 +290,15 @@ export function CommentThread({
             />
           }
           renderItem={renderItem}
-          showsVerticalScrollIndicator={false}
+          // Desktop web: a visible scrollbar (the page's own, or the dialog's).
+          showsVerticalScrollIndicator={isDesktop}
           style={styles.list}
         />
       )}
 
       {/* ── Reply / edit banner ──────────────────────── */}
       {composeTarget ? (
-        <View style={styles.composeBanner}>
+        <View style={[styles.composeBanner, pageColumn, pageColumn && styles.pageEdges]}>
           <ClayText numberOfLines={1} style={styles.composeBannerText} variant="meta">
             {composeTarget}
           </ClayText>
@@ -290,13 +309,20 @@ export function CommentThread({
             onPress={thread.cancelCompose}
             style={styles.composeBannerClose}
           >
-            <ClayIcon name="X" size={14} weight="bold" color={clayColors.caption} />
+            <ClayIcon name="X" size={16} weight="bold" color={clayColors.textSecondary} />
           </Pressable>
         </View>
       ) : null}
 
       {/* ── Bottom Input Bar ─────────────────────────── */}
-      <View style={[styles.inputContainer, { paddingBottom: bottomInset }]}>
+      <View
+        style={[
+          styles.inputContainer,
+          { paddingBottom: bottomInset },
+          pageColumn,
+          pageColumn && [styles.pageEdges, styles.pageFooter],
+        ]}
+      >
         <View style={styles.composerAvatar}>
           <UserAvatar
             avatarUrl={user?.avatarUrl ?? null}
@@ -305,13 +331,39 @@ export function CommentThread({
           />
         </View>
 
-        <View style={styles.inputWrap}>
+        {/* Desktop web: the browser's focus box is off for text fields, so the border shows focus. */}
+        <View style={[styles.inputWrap, isDesktop && isInputFocused && styles.inputWrapFocused]}>
           <TextInput
+            accessibilityLabel={thread.replyTo ? 'Viết trả lời' : 'Thêm bình luận'}
             autoCapitalize="sentences"
             autoCorrect
             maxLength={1000}
             multiline
+            // Desktop web: a textarea is two lines tall by default; start at one like the phone's field.
+            numberOfLines={isDesktop ? 1 : undefined}
+            onBlur={() => setIsInputFocused(false)}
             onChangeText={thread.setInputText}
+            onFocus={() => setIsInputFocused(true)}
+            // Desktop web: Enter sends, Shift+Enter starts a new line (not while an
+            // input method is composing a character). Phones keep Enter as a new line.
+            onKeyPress={
+              isDesktop
+                ? (event) => {
+                    const key = event.nativeEvent as typeof event.nativeEvent & {
+                      isComposing?: boolean;
+                      shiftKey?: boolean;
+                    };
+
+                    if (key.key === 'Enter' && !key.shiftKey && !key.isComposing) {
+                      event.preventDefault();
+
+                      if (canSend) {
+                        void thread.submit();
+                      }
+                    }
+                  }
+                : undefined
+            }
             placeholder={thread.replyTo ? 'Viết trả lời...' : 'Thêm bình luận...'}
             placeholderTextColor={clayColors.caption}
             ref={inputRef}
@@ -327,18 +379,26 @@ export function CommentThread({
             onPress={thread.submit}
             style={styles.sendButton}
           >
-            <View style={[styles.sendDisc, canSend ? styles.sendDiscActive : styles.sendDiscDisabled]}>
-              {thread.isSending ? (
-                <ActivityIndicator size="small" color={clayColors.onPrimary} />
-              ) : (
-                <ClayIcon
-                  name={isEditing ? 'Check' : 'ArrowUp'}
-                  size={16}
-                  weight="bold"
-                  color={canSend ? clayColors.onPrimary : clayColors.caption}
-                />
-              )}
-            </View>
+            {(state) => (
+              <View
+                style={[
+                  styles.sendDisc,
+                  canSend ? styles.sendDiscActive : styles.sendDiscDisabled,
+                  canSend && isHovered(state) && styles.sendDiscHover,
+                ]}
+              >
+                {thread.isSending ? (
+                  <ActivityIndicator size="small" color={clayColors.onPrimary} />
+                ) : (
+                  <ClayIcon
+                    name={isEditing ? 'Check' : 'ArrowUp'}
+                    size={16}
+                    weight="bold"
+                    color={canSend ? clayColors.onPrimary : clayColors.caption}
+                  />
+                )}
+              </View>
+            )}
           </Pressable>
         </View>
       </View>
@@ -380,7 +440,7 @@ export function CommentThread({
 
 const SEND_SIZE = 32;
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   composeBanner: {
     alignItems: 'center',
     backgroundColor: clayColors.surfaceWell,
@@ -405,18 +465,10 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   emptyContainer: {
-    alignItems: 'flex-start',
     backgroundColor: clayColors.surface,
-    paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: claySpacing.base,
   },
   emptyListContent: {
     flexGrow: 1,
-  },
-  emptyText: {
-    color: clayColors.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
   },
   inlineLoading: {
     paddingVertical: 24,
@@ -441,10 +493,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: clayDimensions.gutter,
     paddingTop: claySpacing.sm,
   },
+  // A tinted field with a clear edge only while it has focus (desktop web).
   inputWrap: {
     alignItems: 'flex-end',
-    backgroundColor: clayColors.surface,
-    borderColor: clayColors.control,
+    backgroundColor: clayColors.surfaceWell,
+    borderColor: 'transparent',
     borderRadius: clayRadii.control,
     borderWidth: 1,
     flex: 1,
@@ -452,23 +505,49 @@ const styles = StyleSheet.create({
     minHeight: clayDimensions.minTouchTarget,
     paddingLeft: claySpacing.md,
   },
+  inputWrapFocused: {
+    borderColor: clayColors.primary,
+  },
   list: {
     flex: 1,
   },
   listContent: {
     paddingBottom: claySpacing.sm,
   },
-  loadingContainer: {
-    alignItems: 'center',
+  // Desktop web page: the list and the input bar below it read as one bordered block.
+  pageEdges: {
+    borderColor: clayColors.border,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+  },
+  pageFooter: {
+    borderBottomLeftRadius: clayRadii.card,
+    borderBottomRightRadius: clayRadii.card,
+    borderBottomWidth: 1,
+    marginBottom: claySpacing.xl,
+  },
+  pageList: {
+    backgroundColor: clayColors.surface,
+    borderColor: clayColors.border,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderTopLeftRadius: clayRadii.card,
+    borderTopRightRadius: clayRadii.card,
+    borderTopWidth: 1,
+    flexGrow: 1,
+  },
+  skeletonList: {
+    backgroundColor: clayColors.surface,
+    gap: claySpacing.base,
+    padding: clayDimensions.gutter,
+  },
+  skeletonRow: {
+    flexDirection: 'row',
+    gap: claySpacing.md,
+  },
+  skeletonText: {
     flex: 1,
-    justifyContent: 'center',
-    paddingVertical: 48,
-  },
-  loadingText: {
-    marginTop: 8,
-  },
-  retryButton: {
-    marginTop: claySpacing.sm,
+    gap: claySpacing.sm,
   },
   sendButton: {
     alignItems: 'center',
@@ -490,4 +569,7 @@ const styles = StyleSheet.create({
     // Nothing to send yet: a plain grey arrow, the disc appears with the text.
     backgroundColor: 'transparent',
   },
-});
+  sendDiscHover: {
+    backgroundColor: clayColors.primaryPressed,
+  },
+}));

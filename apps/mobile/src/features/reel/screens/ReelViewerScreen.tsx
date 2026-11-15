@@ -8,8 +8,10 @@ import type { MainStackParamList } from '../../../navigation/types';
 import { useAppNavigation } from '../../../navigation/useAppNavigation';
 import { useIsScreenFocused } from '../../../navigation/useIsScreenFocused';
 import { clayColors } from '../../../theme/colors';
+import { isHovered, useLayout } from '../../../theme/layout';
 import { clayDimensions, clayRadii } from '../../../theme/spacing';
 import { ReelsFeed } from './ReelsFeed';
+import { themed } from '../../../theme/themed';
 
 type ReelViewerScreenProps = NativeStackScreenProps<MainStackParamList, 'ReelViewer'>;
 
@@ -21,9 +23,11 @@ export function ReelViewerScreen({ route }: ReelViewerScreenProps) {
   const insets = useSafeAreaInsets();
   const navigation = useAppNavigation();
   const isFocused = useIsScreenFocused();
+  // Desktop web: the video is a card on the light page, so the back control is ink on the page.
+  const { isDesktop } = useLayout();
 
   return (
-    <View style={[styles.container, { paddingTop: insets.top }]}>
+    <View style={[styles.container, isDesktop && styles.containerOnPage, { paddingTop: insets.top }]}>
       <StatusBar style="light" />
       <ReelsFeed
         bottomInset={insets.bottom + 12}
@@ -35,15 +39,32 @@ export function ReelViewerScreen({ route }: ReelViewerScreenProps) {
         accessibilityRole="button"
         hitSlop={8}
         onPress={navigation.back}
-        style={[styles.backButton, { top: insets.top + clayDimensions.gutter }]}
+        style={(state) => [
+          styles.backButton,
+          { top: insets.top + clayDimensions.gutter },
+          isDesktop && styles.backButtonOnPage,
+          isDesktop && isHovered(state) && styles.backButtonHover,
+        ]}
       >
-        <ClayIcon color={clayColors.onPrimary} name="CaretLeft" size={22} weight="bold" />
+        <ClayIcon
+          color={isDesktop ? clayColors.text : clayColors.onPrimary}
+          name="CaretLeft"
+          size={22}
+          weight="bold"
+        />
       </Pressable>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
+  backButtonHover: {
+    backgroundColor: clayColors.surfaceWell,
+  },
+  backButtonOnPage: {
+    backgroundColor: 'transparent',
+    borderRadius: clayRadii.control,
+  },
   // A neutral disc keeps the white glyph readable on a bright frame; same as the mute button.
   backButton: {
     alignItems: 'center',
@@ -60,4 +81,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#000000',
     flex: 1,
   },
-});
+  containerOnPage: {
+    backgroundColor: clayColors.canvas,
+  },
+}));

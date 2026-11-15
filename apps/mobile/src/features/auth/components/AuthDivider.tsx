@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { ClayText } from '../../../components/ui/ClayText';
 import { clayColors } from '../../../theme/colors';
+import { themed } from '../../../theme/themed';
 
 export function AuthDivider() {
   return (
@@ -15,7 +16,7 @@ export function AuthDivider() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -29,4 +30,4 @@ const styles = StyleSheet.create({
   text: {
     marginHorizontal: 12,
   },
-});
+}));

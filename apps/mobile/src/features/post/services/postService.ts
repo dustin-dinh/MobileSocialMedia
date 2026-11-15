@@ -6,6 +6,7 @@
  * delay and returns a fully-formed Post so the UI flow stays testable offline.
  */
 import { File } from 'expo-file-system';
+import { Platform } from 'react-native';
 
 import { USE_MOCK_API } from '../../../config/runtime';
 import { httpClient } from '../../../services/httpClient';
@@ -76,6 +77,36 @@ export function toUploadPart(
   };
 }
 
+/**
+ * Add a local image to a multipart form. On Android and iOS the part is the `bytes()` object
+ * above. The web build has no such part type (a browser turns an object into the text
+ * "[object Object]"): the picker's `blob:` URL is read into a real Blob with its file name.
+ */
+export async function appendUploadPart(
+  form: FormData,
+  field: string,
+  uri: string,
+  index: number,
+  hint?: { fileName?: string | null; mimeType?: string | null },
+): Promise<void> {
+  const part = toUploadPart(uri, index, hint);
+
+  if (Platform.OS !== 'web') {
+    form.append(field, part as unknown as Blob);
+
+    return;
+  }
+
+  const blob = new Blob([await (await fetch(uri)).blob()], { type: part.type });
+
+  // The DOM signature takes the file name as a third argument; React Native's typings do not list it.
+  (form as unknown as { append(name: string, value: Blob, fileName: string): void }).append(
+    field,
+    blob,
+    part.name,
+  );
+}
+
 function generateId(): string {
   return `post-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -137,11 +168,11 @@ export const postService = {
       form.append('privacy', toApiPrivacy(payload.privacy));
     }
 
-    payload.mediaUris.forEach((uri, index) => {
+    for (const [index, uri] of payload.mediaUris.entries()) {
       const hint = payload.mediaFiles?.find((file) => file.uri === uri);
 
-      form.append('images', toUploadPart(uri, index, hint) as unknown as Blob);
-    });
+      await appendUploadPart(form, 'images', uri, index, hint);
+    }
 
     const response = await httpClient.requestForm<{ data: ApiPost }>({
       form,

@@ -9,6 +9,7 @@ import { VerifyCodeScreen } from '../features/auth/screens/VerifyCodeScreen';
 import { introStorage } from '../features/onboarding/introStorage';
 import { IntroScreen } from '../features/onboarding/screens/IntroScreen';
 import { LegalScreen } from '../features/settings/screens/LegalScreen';
+import { useLayout } from '../theme/layout';
 import type { AuthStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<AuthStackParamList>();
@@ -21,22 +22,25 @@ export function AuthNavigator() {
     void introStorage.hasSeen().then(setIntroSeen);
   }, []);
 
+  const { isDesktop } = useLayout();
+
   if (introSeen === null) {
     return null;
   }
 
   return (
     <Stack.Navigator
-      initialRouteName={introSeen ? 'Login' : 'Intro'}
+      // Desktop web skips the swipe-through intro: the sign-in page shows the product itself.
+      initialRouteName={introSeen || isDesktop ? 'Login' : 'Intro'}
       screenOptions={{ animation: 'slide_from_right', headerShown: false }}
     >
-      <Stack.Screen name="Intro" component={IntroScreen} />
-      <Stack.Screen name="Login" component={LoginScreen} />
-      <Stack.Screen name="Register" component={RegisterScreen} />
-      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
-      <Stack.Screen name="VerifyCode" component={VerifyCodeScreen} />
-      <Stack.Screen name="NewPassword" component={NewPasswordScreen} />
-      <Stack.Screen name="Legal" component={LegalScreen} />
+      <Stack.Screen name="Intro" component={IntroScreen} options={{ title: 'Giới thiệu' }} />
+      <Stack.Screen name="Login" component={LoginScreen} options={{ title: 'Đăng nhập' }} />
+      <Stack.Screen name="Register" component={RegisterScreen} options={{ title: 'Tạo tài khoản' }} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} options={{ title: 'Quên mật khẩu' }} />
+      <Stack.Screen name="VerifyCode" component={VerifyCodeScreen} options={{ title: 'Nhập mã xác thực' }} />
+      <Stack.Screen name="NewPassword" component={NewPasswordScreen} options={{ title: 'Mật khẩu mới' }} />
+      <Stack.Screen name="Legal" component={LegalScreen} options={{ title: 'Điều khoản và chính sách' }} />
     </Stack.Navigator>
   );
 }

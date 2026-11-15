@@ -1,17 +1,22 @@
 {
   "expo": {
-    "name": "Mobile Social Network MVP",
+    "name": "Clover",
     "slug": "mobile-social-network-mvp",
     "version": "0.1.0",
     "orientation": "portrait",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/brand/icon.png",
     "scheme": "mobilesocial",
     "ios": {
       "bundleIdentifier": "com.mobilesocial.app",
       "supportsTablet": false
     },
     "android": {
-      "package": "com.mobilesocial.app"
+      "package": "com.mobilesocial.app",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-icon.png",
+        "backgroundColor": "#F7F2FA"
+      }
     },
     "plugins": [
       "expo-font",
@@ -24,11 +29,31 @@
         }
       ],
       [
+        "expo-media-library",
+        {
+          "photosPermission": "Ứng dụng cần truy cập thư viện ảnh để bạn chọn ảnh và video đăng bài hoặc đổi ảnh đại diện.",
+          "savePhotosPermission": "Ứng dụng cần quyền lưu ảnh vào thư viện của bạn khi bạn chọn tải ảnh về.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Ứng dụng cần truy cập thư viện ảnh để bạn chọn ảnh và video đăng bài hoặc đổi ảnh đại diện."
         }
-      ]
-    ]
+      ],
+      "expo-image",
+      "expo-secure-store",
+      "expo-status-bar"
+    ],
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png",
+      "name": "Clover",
+      "shortName": "Clover",
+      "lang": "vi",
+      "themeColor": "#E0245E",
+      "backgroundColor": "#F5F4F8"
+    }
   }
 }

@@ -1,6 +1,5 @@
 import { useCallback, useState } from 'react';
 import {
-  ActivityIndicator,
   FlatList,
   Platform,
   RefreshControl,
@@ -8,18 +7,22 @@ import {
   View,
 } from 'react-native';
 
+import { EmptyState } from '../../../components/common/EmptyState';
 import { ListFooter } from '../../../components/common/ListFooter';
 import { LoadError } from '../../../components/common/LoadError';
 import { ScreenHeader } from '../../../components/common/ScreenHeader';
-import { ClayText } from '../../../components/ui/ClayText';
 import { useAppNavigation } from '../../../navigation/useAppNavigation';
+import { useLayout } from '../../../theme/layout';
+import { clayStyles } from '../../../theme/clay';
 import { CommentModal } from '../../comment/components/CommentModal';
 import { PostCard } from '../components/PostCard';
-import { feedColors, feedSpacing } from '../feedTheme';
+import { PostSkeleton } from '../components/PostSkeleton';
+import { feedColors } from '../feedTheme';
 import { usePostList } from '../hooks/usePostList';
 import { feedService } from '../services/feedService';
 import { postKey } from '../services/postMapper';
 import type { Post } from '../types';
+import { themed } from '../../../theme/themed';
 
 const fetchSavedPage = (page: number) => feedService.getSavedPosts(page);
 
@@ -28,6 +31,7 @@ export function SavedPostsScreen() {
   const navigation = useAppNavigation();
   const list = usePostList(fetchSavedPage);
   const [activeCommentPost, setActiveCommentPost] = useState<Post | null>(null);
+  const { feedColumn, isDesktop } = useLayout();
 
   const renderPost = useCallback(
     ({ item }: { item: Post }) => (
@@ -47,20 +51,25 @@ export function SavedPostsScreen() {
     <View style={styles.container}>
       <ScreenHeader onBack={navigation.back} title="Bài viết đã lưu" />
       {list.isLoading ? (
-        <ActivityIndicator color={feedColors.caption} size="large" style={styles.flex} />
+        <View style={[styles.flex, styles.listContent, feedColumn]}>
+          <PostSkeleton />
+        </View>
       ) : list.loadFailed && list.posts.length === 0 ? (
         <LoadError onRetry={list.refresh} />
       ) : (
         <FlatList
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, feedColumn]}
           data={list.posts}
           initialNumToRender={6}
           windowSize={7}
           keyExtractor={postKey}
           ListEmptyComponent={
-            <ClayText style={styles.empty} variant="body">
-              Chưa có bài viết đã lưu. Chọn Lưu bài viết trong menu của một bài viết để đọc lại ở đây.
-            </ClayText>
+            <EmptyState
+              icon="BookmarkSimple"
+              style={[styles.empty, isDesktop && styles.emptyDesktop]}
+              text="Chọn Lưu bài viết trong menu của một bài viết để đọc lại ở đây."
+              title="Chưa có bài viết đã lưu"
+            />
           }
           ListFooterComponent={
             <ListFooter
@@ -83,7 +92,8 @@ export function SavedPostsScreen() {
           }
           removeClippedSubviews={Platform.OS === 'android'}
           renderItem={renderPost}
-          showsVerticalScrollIndicator={false}
+          // Desktop web: the page's scrollbar, at the window's edge.
+          showsVerticalScrollIndicator={isDesktop}
         />
       )}
 
@@ -96,23 +106,22 @@ export function SavedPostsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     backgroundColor: feedColors.background,
     flex: 1,
   },
   empty: {
     backgroundColor: feedColors.surface,
-    color: feedColors.textSecondary,
-    paddingHorizontal: feedSpacing.cardPadding,
-    paddingVertical: 24,
   },
+  // Desktop web: a white block on the page's ground, like the posts it stands in for.
+  emptyDesktop: clayStyles.raised,
   flex: {
     flex: 1,
   },
   listContent: {
     flexGrow: 1,
     paddingBottom: 48,
-    paddingTop: feedSpacing.cardGap,
+    paddingTop: 8,
   },
-});
+}));

@@ -1,29 +1,38 @@
 import { ViewStyle } from 'react-native';
 import { clayColors } from './colors';
 import { clayRadii } from './spacing';
+import { themed } from './themed';
+import { activeThemeName } from './themeStore';
 
 export type ClayElevation = 1 | 2 | 3;
 
 const NO_SHADOW = '0px 0px 0px rgba(0,0,0,0)';
 
 /**
- * Shadows of the flat design: content has none, and only layers that float
- * above the page (dialogs, sheets, toasts) get one soft shadow. The older
- * names are kept so existing call sites keep working.
+ * Shadows (design v2): content blocks get one very soft shadow so white sits on
+ * the ground without a hard edge; layers that float above the page (dialogs,
+ * sheets, toasts, menus) get a deeper one. Nothing else has a shadow.
  *
  * `boxShadow` is used (not `elevation` / `shadow*`) because it renders the
  * same on Android and iOS.
+ *
+ * Dark theme: a soft shadow does not show on a near-black ground, so blocks rely on their
+ * edge and one tone step; floating layers keep a deep black shadow.
  */
 export function getClayBoxShadow(
   type: 'raised' | 'raisedPrimary' | 'inset' | 'card' | 'pill' | 'lite' | 'floating',
 ): string {
+  const dark = activeThemeName() === 'dark';
+
   switch (type) {
     case 'floating':
-      return '0px 8px 24px rgba(20,12,16,0.16)';
+      return dark ? '0px 16px 40px rgba(0,0,0,0.6)' : '0px 16px 40px rgba(23,21,28,0.18)';
     case 'raised':
     case 'card':
-    case 'pill':
+      return dark ? NO_SHADOW : '0px 1px 2px rgba(23,21,28,0.04), 0px 6px 20px rgba(23,21,28,0.05)';
     case 'raisedPrimary':
+      return '0px 6px 16px rgba(224,36,94,0.28)';
+    case 'pill':
     case 'inset':
     case 'lite':
     default:
@@ -31,19 +40,28 @@ export function getClayBoxShadow(
   }
 }
 
-/** A bordered block on the page: one hairline, no shadow. */
-const flatCard: ViewStyle = {
+/** A content block on the page: white, rounded, a faint edge and a soft shadow. */
+const flatCard = (): ViewStyle => ({
   backgroundColor: clayColors.surfaceHigh,
   borderColor: clayColors.border,
   borderRadius: clayRadii.card,
   borderWidth: 1,
-};
+  boxShadow: getClayBoxShadow('card'),
+});
 
-export const clayStyles = {
-  raised: flatCard,
-  raisedCard: flatCard,
-  // Lite tier: what list items use. Identical here because nothing has a heavy shadow any more.
-  raisedLite: flatCard,
+/** The same block without a shadow: rows of a long list, where shadows would stack. */
+const liteCard = (): ViewStyle => ({
+  backgroundColor: clayColors.surfaceHigh,
+  borderColor: clayColors.border,
+  borderRadius: clayRadii.card,
+  borderWidth: 1,
+});
+
+export const clayStyles = themed(() => ({
+  raised: flatCard(),
+  raisedCard: flatCard(),
+  // Lite tier: what list items use (no shadow).
+  raisedLite: liteCard(),
 
   raisedPrimary: {
     backgroundColor: clayColors.primary,
@@ -71,11 +89,11 @@ export const clayStyles = {
     borderBottomWidth: 1,
   } as ViewStyle,
 
-  /** Dialogs, bottom sheets, toasts: the only surfaces with a shadow. */
+  /** Dialogs, bottom sheets, toasts, menus: the deep shadow. */
   floating: {
     backgroundColor: clayColors.surfaceHigh,
     borderColor: clayColors.border,
     borderWidth: 1,
     boxShadow: getClayBoxShadow('floating'),
   } as ViewStyle,
-};
+}));

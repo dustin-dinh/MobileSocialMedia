@@ -1,9 +1,4 @@
-import { StyleSheet, View } from 'react-native';
-
-import { ClayButton } from '../../../components/ui/ClayButton';
-import { ClayText } from '../../../components/ui/ClayText';
-import { clayDimensions, claySpacing } from '../../../theme/spacing';
-import { searchColors } from '../searchTheme';
+import { EmptyState } from '../../../components/common/EmptyState';
 
 type SearchEmptyStateProps = {
   onClear?: () => void;
@@ -14,42 +9,22 @@ type SearchEmptyStateProps = {
 export function SearchEmptyState({ onClear, query }: SearchEmptyStateProps) {
   if (!query.trim()) {
     return (
-      <View style={styles.container}>
-        <ClayText style={styles.text} variant="body">
-          Nhập tên, @username hoặc #hashtag để tìm.
-        </ClayText>
-      </View>
+      <EmptyState
+        icon="MagnifyingGlass"
+        text="Nhập tên, @username hoặc #hashtag để tìm."
+        title="Tìm người và bài viết"
+        tone="accent"
+      />
     );
   }
 
   return (
-    <View style={styles.container}>
-      <ClayText style={styles.text} variant="body">
-        Không có kết quả cho &quot;{query}&quot;. Thử một từ khoá khác.
-      </ClayText>
-      {onClear ? (
-        <ClayButton
-          accessibilityLabel="Xóa tìm kiếm"
-          onPress={onClear}
-          style={styles.button}
-          title="Xóa tìm kiếm"
-          variant="secondary"
-        />
-      ) : null}
-    </View>
+    <EmptyState
+      action={onClear ? { label: 'Xóa tìm kiếm', onPress: onClear } : undefined}
+      icon="MagnifyingGlass"
+      text={`Không có kết quả cho "${query}". Thử một từ khoá khác.`}
+      title="Không tìm thấy gì"
+      tone="accent"
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  button: {
-    alignSelf: 'flex-start',
-    marginTop: claySpacing.base,
-  },
-  container: {
-    paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: claySpacing.xl,
-  },
-  text: {
-    color: searchColors.textSecondary,
-  },
-});

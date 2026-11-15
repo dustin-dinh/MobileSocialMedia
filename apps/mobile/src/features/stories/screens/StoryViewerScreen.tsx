@@ -7,6 +7,7 @@ import {
   Pressable,
   StyleSheet,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Image } from 'expo-image';
@@ -22,7 +23,10 @@ import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayText } from '../../../components/ui/ClayText';
 import type { MainStackParamList } from '../../../navigation/types';
 import { useAppNavigation } from '../../../navigation/useAppNavigation';
+import { useIsScreenFocused } from '../../../navigation/useIsScreenFocused';
 import { clayColors } from '../../../theme/colors';
+import { isHovered, useLayout } from '../../../theme/layout';
+import { clayMotion, useReducedMotion } from '../../../theme/motion';
 import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { fontFamilies, tabularNums } from '../../../theme/typography';
 import { formatTimeAgo } from '../../../utils/formatTimeAgo';
@@ -30,6 +34,7 @@ import { useAuthSession } from '../../auth/authSession';
 import { REACTIONS, type ReactionType } from '../../feed/reactions';
 import { anonymousErrorText } from '../../messages/anonymousErrors';
 import { storyService, type Story, type StoryReactionMark } from '../services/storyService';
+import { themed } from '../../../theme/themed';
 
 type StoryViewerScreenProps = NativeStackScreenProps<MainStackParamList, 'StoryViewer'>;
 
@@ -38,10 +43,71 @@ const MAX_REPLY_LENGTH = 2000;
 const FALLBACK_VIDEO_MS = 15_000;
 // Media viewers keep a black ground with white text and controls (the rest of the app is light).
 const MEDIA_GROUND = '#000000';
-const MEDIA_INK = clayColors.onPrimary;
+const MEDIA_INK = '#FFFFFF';
 // Placeholder on the dark reply box: a solid grey, about 9:1 on black.
 const MEDIA_PLACEHOLDER = '#BDBDBD';
 const MEDIA_OUTLINE = 'rgba(255, 255, 255, 0.6)';
+// Hover tone of a control on the dark ground (desktop web).
+const MEDIA_HOVER = 'rgba(255, 255, 255, 0.16)';
+
+// Desktop web: the story is a 9:16 card centred in the window, with a
+// previous and a next button beside it and the close button in the corner.
+const CARD_MAX_HEIGHT = 960;
+const CARD_MARGIN = 24;
+const CARD_SIDE_ROOM = clayDimensions.minTouchTarget + claySpacing.base * 2;
+/** Elements that use Space themselves (a focused button is pressed by it). */
+const SPACE_TARGETS = 'button, a, [role="button"], [role="switch"]';
+/** Marks the tap zones over the picture: a click leaves the focus on one, and Space must still pause. */
+const TAP_ZONE_ID = 'story-tap-zone';
+
+/** A reaction: the emoji pops when it is chosen (not on first render, not under reduced motion). */
+function ReactionButton({
+  emoji,
+  isChosen,
+  isHoverable,
+  label,
+  onPress,
+}: {
+  emoji: string;
+  isChosen: boolean;
+  isHoverable: boolean;
+  label: string;
+  onPress: () => void;
+}) {
+  const pop = useRef(new Animated.Value(1)).current;
+  const wasChosen = useRef(isChosen);
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (isChosen && !wasChosen.current && !reduced) {
+      Animated.sequence([
+        Animated.timing(pop, { duration: clayMotion.fast, easing: clayMotion.easeOut, toValue: 1.3, useNativeDriver: true }),
+        Animated.timing(pop, { duration: clayMotion.base, easing: clayMotion.easeOut, toValue: 1, useNativeDriver: true }),
+      ]).start();
+    }
+
+    wasChosen.current = isChosen;
+  }, [isChosen, pop, reduced]);
+
+  return (
+    <Pressable
+      accessibilityLabel={`${label}${isChosen ? ', đã chọn' : ''}`}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={(state) => [
+        styles.reactionButton,
+        isHoverable && isHovered(state) && styles.hover,
+        isChosen && styles.reactionChosen,
+      ]}
+    >
+      <Animated.View style={{ transform: [{ scale: pop }] }}>
+        <ClayText style={styles.reactionEmoji} variant="title">
+          {emoji}
+        </ClayText>
+      </Animated.View>
+    </Pressable>
+  );
+}
 
 function StoryVideo({ isPaused, url }: { isPaused: boolean; url: string }) {
   const player = useVideoPlayer(url, (instance) => {
@@ -75,6 +141,9 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
   const insets = useSafeAreaInsets();
   const navigation = useAppNavigation();
   const { user } = useAuthSession();
+  const { isDesktop } = useLayout();
+  const isFocused = useIsScreenFocused();
+  const windowSize = useWindowDimensions();
 
   // Start each person on the first story not seen yet.
   const firstUnseen = (index: number) =>
@@ -83,6 +152,8 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
   const [groupIndex, setGroupIndex] = useState(startIndex);
   const [storyIndex, setStoryIndex] = useState(() => firstUnseen(startIndex));
   const [isHeld, setIsHeld] = useState(false);
+  // Desktop web: the pause button and the Space key (a mouse has no "hold to pause" habit).
+  const [isUserPaused, setIsUserPaused] = useState(false);
   const [isDeleteVisible, setIsDeleteVisible] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [replyText, setReplyText] = useState('');
@@ -98,7 +169,8 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
   const story: Story | undefined = group?.stories[storyIndex];
   const isOwn = group?.author.id === user?.id;
   // Typing a reply pauses the story so it does not move on under the keyboard.
-  const isPaused = isHeld || isDeleteVisible || isTyping || replyText.length > 0;
+  const isPaused =
+    isHeld || isUserPaused || isDeleteVisible || isTyping || replyText.length > 0;
   const canBeAnonymous = Boolean(story?.allowAnonymous);
   const myReaction = story ? (story.id in reactions ? reactions[story.id] : story.myReaction ?? null) : null;
   const duration =
@@ -132,6 +204,7 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
   useEffect(() => {
     progress.setValue(0);
     remainingRef.current = duration;
+    setIsUserPaused(false);
 
     if (story && !story.isSeen && !isOwn) {
       storyService.markViewed(story.id).catch(() => undefined);
@@ -165,6 +238,51 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
       });
     };
   }, [duration, goNext, isPaused, progress, story]);
+
+  // Desktop web: Left / Right step, Space pauses, Escape closes.
+  useEffect(() => {
+    // `isDesktop` is only true in the web build, so `document` exists here.
+    // The delete dialog handles its own Escape; a screen opened on top owns the keys.
+    if (!isDesktop || !isFocused || isDeleteVisible) {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      const isTypingTarget = Boolean(target?.closest('input, textarea'));
+
+      if (event.altKey || event.ctrlKey || event.metaKey) {
+        return;
+      }
+
+      if (event.key === 'Escape') {
+        // In the reply box the first Escape leaves the box; the next one closes the viewer.
+        if (isTypingTarget) {
+          target?.blur();
+        } else {
+          navigation.back();
+        }
+      } else if (isTypingTarget) {
+        // The arrows move the caret and Space types a space.
+      } else if (event.key === 'ArrowRight') {
+        goNext();
+      } else if (event.key === 'ArrowLeft') {
+        goPrevious();
+      } else if (
+        event.key === ' ' &&
+        (!target?.closest(SPACE_TARGETS) || target.closest(`[data-testid="${TAP_ZONE_ID}"]`))
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsUserPaused((paused) => !paused);
+      }
+    };
+
+    // Capture: Space is decided here before the focused element's own handler runs.
+    document.addEventListener('keydown', onKeyDown, true);
+
+    return () => document.removeEventListener('keydown', onKeyDown, true);
+  }, [goNext, goPrevious, isDeleteVisible, isDesktop, isFocused, navigation]);
 
   const handleDelete = async () => {
     if (!story) {
@@ -232,11 +350,37 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
   }
 
   const name = group.author.displayName?.trim() || group.author.username;
+  const cardHeight = Math.floor(
+    Math.min(
+      windowSize.height - CARD_MARGIN * 2,
+      CARD_MAX_HEIGHT,
+      ((windowSize.width - CARD_SIDE_ROOM * 2) * 16) / 9,
+    ),
+  );
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, isDesktop && styles.containerDesktop]}>
       <StatusBar style="light" />
 
+      {isDesktop ? (
+        <Pressable
+          accessibilityLabel="Tin trước"
+          accessibilityRole="button"
+          onPress={goPrevious}
+          style={(state) => [styles.sideButton, isHovered(state) && styles.sideButtonHover]}
+        >
+          <ClayIcon color={MEDIA_INK} name="CaretLeft" size={22} />
+        </Pressable>
+      ) : null}
+
+      {/* The same tree on phones (full screen) and desktop (a card), so resizing never restarts the story. */}
+      <View
+        style={
+          isDesktop
+            ? [styles.card, { height: cardHeight, width: Math.floor((cardHeight * 9) / 16) }]
+            : styles.fill
+        }
+      >
       {story.type === 'VIDEO' ? (
         <StoryVideo isPaused={isPaused} key={story.id} url={story.url} />
       ) : (
@@ -251,25 +395,32 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
         />
       )}
 
-      {/* Tap zones sit under the header and the footer. */}
+      {/* Tap zones sit under the header and the footer. On desktop the buttons beside the
+          card are the labelled, focusable controls; the zones stay as a mouse shortcut. */}
       <View style={styles.zones}>
         <Pressable
           accessibilityLabel="Tin trước"
           accessibilityRole="button"
+          aria-hidden={isDesktop || undefined}
           delayLongPress={200}
           onLongPress={() => setIsHeld(true)}
           onPress={goPrevious}
           onPressOut={() => setIsHeld(false)}
           style={styles.zoneLeft}
+          tabIndex={isDesktop ? -1 : undefined}
+          testID={TAP_ZONE_ID}
         />
         <Pressable
           accessibilityLabel="Tin tiếp theo"
           accessibilityRole="button"
+          aria-hidden={isDesktop || undefined}
           delayLongPress={200}
           onLongPress={() => setIsHeld(true)}
           onPress={goNext}
           onPressOut={() => setIsHeld(false)}
           style={styles.zoneRight}
+          tabIndex={isDesktop ? -1 : undefined}
+          testID={TAP_ZONE_ID}
         />
       </View>
 
@@ -313,15 +464,31 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
               {formatTimeAgo(story.createdAt)}
             </ClayText>
           </Pressable>
-          <Pressable
-            accessibilityLabel="Đóng"
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={navigation.back}
-            style={[styles.iconButton, styles.edgeRight]}
-          >
-            <ClayIcon color={MEDIA_INK} name="X" size={24} weight="bold" />
-          </Pressable>
+          {isDesktop ? (
+            // The close button is in the window's corner; its place here is the pause button's.
+            <Pressable
+              accessibilityLabel={isUserPaused ? 'Phát tiếp tin' : 'Tạm dừng tin'}
+              accessibilityRole="button"
+              onPress={() => setIsUserPaused((paused) => !paused)}
+              style={(state) => [
+                styles.iconButton,
+                styles.edgeRight,
+                isHovered(state) && styles.hover,
+              ]}
+            >
+              <ClayIcon color={MEDIA_INK} name={isUserPaused ? 'Play' : 'Pause'} size={20} weight="fill" />
+            </Pressable>
+          ) : (
+            <Pressable
+              accessibilityLabel="Đóng"
+              accessibilityRole="button"
+              hitSlop={8}
+              onPress={navigation.back}
+              style={[styles.iconButton, styles.edgeRight]}
+            >
+              <ClayIcon color={MEDIA_INK} name="X" size={24} weight="bold" />
+            </Pressable>
+          )}
         </View>
       </View>
 
@@ -331,7 +498,7 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
             accessibilityLabel={`${story.reactionsCount ?? 0} cảm xúc. Xem ai đã thả`}
             accessibilityRole="button"
             onPress={() => navigation.open('StoryReactions', { storyId: story.id })}
-            style={styles.footerButton}
+            style={(state) => [styles.footerButton, isDesktop && isHovered(state) && styles.hover]}
           >
             <ClayIcon color={MEDIA_INK} name="Heart" size={18} />
             <ClayText style={styles.footerText} variant="button">
@@ -354,7 +521,11 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
             accessibilityRole="button"
             hitSlop={8}
             onPress={() => setIsDeleteVisible(true)}
-            style={[styles.iconButton, styles.edgeRight]}
+            style={(state) => [
+              styles.iconButton,
+              styles.edgeRight,
+              isDesktop && isHovered(state) && styles.hover,
+            ]}
           >
             <ClayIcon color={MEDIA_INK} name="Trash" size={22} />
           </Pressable>
@@ -367,23 +538,16 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
         >
           <View style={[styles.replyFooter, { paddingBottom: insets.bottom + claySpacing.sm }]}>
             <View style={styles.reactionRow}>
-              {REACTIONS.map((reaction) => {
-                const isChosen = myReaction?.type === reaction.type;
-
-                return (
-                  <Pressable
-                    accessibilityLabel={`${reaction.label}${isChosen ? ', đã chọn' : ''}`}
-                    accessibilityRole="button"
-                    key={reaction.type}
-                    onPress={() => handleReact(reaction.type)}
-                    style={[styles.reactionButton, isChosen && styles.reactionChosen]}
-                  >
-                    <ClayText style={styles.reactionEmoji} variant="title">
-                      {reaction.emoji}
-                    </ClayText>
-                  </Pressable>
-                );
-              })}
+              {REACTIONS.map((reaction) => (
+                <ReactionButton
+                  emoji={reaction.emoji}
+                  isChosen={myReaction?.type === reaction.type}
+                  isHoverable={isDesktop}
+                  key={reaction.type}
+                  label={reaction.label}
+                  onPress={() => handleReact(reaction.type)}
+                />
+              ))}
             </View>
             {myReaction?.isAnonymous ? (
               <ClayText style={styles.footerHint} variant="meta">
@@ -398,7 +562,11 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
                   accessibilityRole="switch"
                   accessibilityState={{ checked: asAnonymous }}
                   onPress={() => setAsAnonymous((current) => !current)}
-                  style={[styles.anonymousChip, asAnonymous && styles.anonymousChipOn]}
+                  style={(state) => [
+                    styles.anonymousChip,
+                    isDesktop && isHovered(state) && styles.hover,
+                    asAnonymous && styles.anonymousChipOn,
+                  ]}
                 >
                   <ClayIcon
                     color={asAnonymous ? MEDIA_GROUND : MEDIA_INK}
@@ -417,7 +585,8 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
                 placeholder={asAnonymous && canBeAnonymous ? 'Trả lời ẩn danh…' : `Trả lời ${name}…`}
                 placeholderTextColor={MEDIA_PLACEHOLDER}
                 returnKeyType="send"
-                style={styles.replyInput}
+                // The web build has no focus ring on text fields: the border shows focus.
+                style={[styles.replyInput, isDesktop && isTyping && styles.replyInputFocused]}
                 value={replyText}
               />
               <Pressable
@@ -427,7 +596,11 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
                 disabled={!replyText.trim() || isSending}
                 hitSlop={6}
                 onPress={() => void handleReply()}
-                style={[styles.iconButton, (!replyText.trim() || isSending) && styles.disabled]}
+                style={(state) => [
+                  styles.iconButton,
+                  isDesktop && isHovered(state) && styles.hover,
+                  (!replyText.trim() || isSending) && styles.disabled,
+                ]}
               >
                 <ClayIcon color={MEDIA_INK} name="PaperPlaneTilt" size={22} />
               </Pressable>
@@ -435,6 +608,29 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
           </View>
         </KeyboardAvoidingView>
       )}
+      </View>
+
+      {isDesktop ? (
+        <Pressable
+          accessibilityLabel="Tin tiếp theo"
+          accessibilityRole="button"
+          onPress={goNext}
+          style={(state) => [styles.sideButton, isHovered(state) && styles.sideButtonHover]}
+        >
+          <ClayIcon color={MEDIA_INK} name="CaretRight" size={22} />
+        </Pressable>
+      ) : null}
+
+      {isDesktop ? (
+        <Pressable
+          accessibilityLabel="Đóng"
+          accessibilityRole="button"
+          onPress={navigation.back}
+          style={(state) => [styles.closeButton, isHovered(state) && styles.hover]}
+        >
+          <ClayIcon color={MEDIA_INK} name="X" size={24} />
+        </Pressable>
+      ) : null}
 
       <ConfirmModal
         confirmLabel="Xoá"
@@ -451,7 +647,7 @@ export function StoryViewerScreen({ route }: StoryViewerScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   anonymousChip: {
     alignItems: 'center',
     borderColor: MEDIA_OUTLINE,
@@ -502,12 +698,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: claySpacing.xs,
   },
+  card: {
+    backgroundColor: MEDIA_GROUND,
+    borderRadius: clayRadii.media,
+    overflow: 'hidden',
+  },
+  closeButton: {
+    alignItems: 'center',
+    height: clayDimensions.minTouchTarget,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: claySpacing.base,
+    top: claySpacing.base,
+    width: clayDimensions.minTouchTarget,
+  },
   container: {
     backgroundColor: MEDIA_GROUND,
     flex: 1,
   },
+  // Desktop web: one step off the card's black, so the card's edge reads (same in both themes).
+  containerDesktop: {
+    alignItems: 'center',
+    backgroundColor: '#17151C',
+    flexDirection: 'row',
+    gap: claySpacing.base,
+    justifyContent: 'center',
+  },
   disabled: {
     opacity: 0.4,
+  },
+  fill: {
+    flex: 1,
+  },
+  hover: {
+    backgroundColor: MEDIA_HOVER,
+    borderRadius: clayRadii.pill,
   },
   footer: {
     alignItems: 'center',
@@ -552,12 +777,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: clayDimensions.minTouchTarget,
   },
+  // The size is spelled out as well as the insets: the web build's <video> keeps
+  // its own pixel size otherwise (the same box on Android and iOS).
   media: {
     bottom: 0,
+    height: '100%',
     left: 0,
     position: 'absolute',
     right: 0,
     top: 0,
+    width: '100%',
   },
   reactionButton: {
     alignItems: 'center',
@@ -600,6 +829,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: claySpacing.base,
     paddingVertical: 10,
   },
+  replyInputFocused: {
+    borderColor: MEDIA_INK,
+  },
   replyRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -620,6 +852,18 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
     top: 0,
+  },
+  // Previous / next beside the card: a quiet disc that brightens under the mouse.
+  sideButton: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: clayRadii.pill,
+    height: clayDimensions.minTouchTarget,
+    justifyContent: 'center',
+    width: clayDimensions.minTouchTarget,
+  },
+  sideButtonHover: {
+    backgroundColor: 'rgba(255, 255, 255, 0.24)',
   },
   time: {
     ...tabularNums,
@@ -646,4 +890,4 @@ const styles = StyleSheet.create({
     right: 0,
     top: 0,
   },
-});
+}));

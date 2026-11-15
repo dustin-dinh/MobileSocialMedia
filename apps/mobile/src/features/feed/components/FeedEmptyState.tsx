@@ -1,47 +1,34 @@
 import { StyleSheet, View } from 'react-native';
 
-import { ClayButton } from '../../../components/ui/ClayButton';
-import { ClayText } from '../../../components/ui/ClayText';
+import { EmptyState } from '../../../components/common/EmptyState';
 import { clayColors } from '../../../theme/colors';
-import { clayDimensions, claySpacing } from '../../../theme/spacing';
+import { clayStyles } from '../../../theme/clay';
+import { useLayout } from '../../../theme/layout';
+import { themed } from '../../../theme/themed';
 
 /**
  * Shown when the home feed has nothing: the feed only holds posts from the
  * viewer and the people they follow, so the way forward is to follow someone.
  */
 export function FeedEmptyState({ onFindPeople }: { onFindPeople?: () => void }) {
+  const { isDesktop } = useLayout();
+
   return (
-    <View style={styles.container}>
-      <ClayText variant="heading">Chưa có bài viết nào</ClayText>
-      <ClayText variant="body" style={styles.subtitle}>
-        Bảng tin hiện bài viết của bạn và của những người bạn theo dõi.
-      </ClayText>
-      {onFindPeople ? (
-        <ClayButton
-          accessibilityLabel="Tìm người để theo dõi"
-          onPress={onFindPeople}
-          style={styles.button}
-          title="Tìm người để theo dõi"
-          variant="primary"
-        />
-      ) : null}
+    <View style={[styles.container, isDesktop && styles.containerDesktop]}>
+      <EmptyState
+        action={onFindPeople ? { label: 'Tìm người để theo dõi', onPress: onFindPeople } : undefined}
+        icon="Users"
+        text="Bảng tin hiện bài viết của bạn và của những người bạn theo dõi."
+        title="Chưa có bài viết nào"
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  button: {
-    alignSelf: 'flex-start',
-    marginTop: claySpacing.base,
-  },
+const styles = themed(() => StyleSheet.create({
   container: {
-    alignItems: 'flex-start',
     backgroundColor: clayColors.surface,
-    paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: claySpacing.xl,
   },
-  subtitle: {
-    color: clayColors.textSecondary,
-    marginTop: claySpacing.xs,
-  },
-});
+  // Desktop web: a white block on the page's ground, like the posts it stands in for.
+  containerDesktop: clayStyles.raised,
+}));

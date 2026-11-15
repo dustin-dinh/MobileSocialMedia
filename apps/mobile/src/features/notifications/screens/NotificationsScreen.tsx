@@ -1,37 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Platform,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Animated, FlatList, Platform, RefreshControl, StyleSheet, View } from 'react-native';
 
 import { ListFooter } from '../../../components/common/ListFooter';
+import { LoadError } from '../../../components/common/LoadError';
+import { ScreenHeader } from '../../../components/common/ScreenHeader';
+import { ClayButton } from '../../../components/ui/ClayButton';
+import { ClayText } from '../../../components/ui/ClayText';
+import { FolderTabs } from '../../../components/ui/FolderTabs';
+import { useAppNavigation } from '../../../navigation/useAppNavigation';
+import { clayColors } from '../../../theme/colors';
+import { useLayout } from '../../../theme/layout';
+import { clayDimensions, claySpacing } from '../../../theme/spacing';
 import { NotificationEmptyState } from '../components/NotificationEmptyState';
 import { NotificationItem } from '../components/NotificationItem';
 import { NotificationSkeleton } from '../components/NotificationSkeleton';
 import { notificationService } from '../services/notificationService';
 import { notificationSocket } from '../services/notificationSocket';
-import { unreadStore } from '../unreadStore';
-import { FolderTabs } from '../../../components/ui/FolderTabs';
-import { useAppNavigation } from '../../../navigation/useAppNavigation';
-import { ClayIcon } from '../../../components/icons/ClayIcon';
-import { ClayButton } from '../../../components/ui/ClayButton';
-import { ClayText } from '../../../components/ui/ClayText';
-import { clayColors } from '../../../theme/colors';
-import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
-import { fontFamilies } from '../../../theme/typography';
+import { groupByTime } from '../timeGroups';
 import type { AppNotification } from '../types';
+import { unreadStore } from '../unreadStore';
+import { useFadeIn } from '../useFadeIn';
+import { themed } from '../../../theme/themed';
 
 type FilterTab = 'all' | 'unread';
 
 export function NotificationsScreen() {
-  const insets = useSafeAreaInsets();
   const navigation = useAppNavigation();
+  const { feedColumn, isDesktop } = useLayout();
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -239,6 +234,10 @@ export function NotificationsScreen() {
 
   const hasUnread = unreadCount > 0;
 
+  // Sections by time ("Hôm nay", "Tuần này", "Trước đó"), each header a row of its own.
+  const rows = useMemo(() => groupByTime(isLoading ? [] : displayedNotifications), [displayedNotifications, isLoading]);
+  const listOpacity = useFadeIn(!isLoading);
+
   // The home badge and the app icon badge show the same number as this screen.
   useEffect(() => {
     if (!isLoading) {
@@ -247,40 +246,25 @@ export function NotificationsScreen() {
   }, [isLoading, unreadCount]);
 
   return (
-    <View style={[styles.screen, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <Pressable
-          accessibilityLabel="Quay lại"
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={navigation.back}
-          style={styles.backButton}
-        >
-          <ClayIcon color={clayColors.text} name="CaretLeft" size={22} weight="bold" />
-        </Pressable>
-        <ClayText level={1} numberOfLines={1} style={styles.headerTitle} variant="heading">
-          Thông báo
-        </ClayText>
-        <Pressable
-          accessibilityLabel="Đọc tất cả thông báo"
-          accessibilityRole="button"
-          accessibilityState={{ disabled: !hasUnread || isMarkingAll }}
-          disabled={!hasUnread || isMarkingAll}
-          hitSlop={8}
-          onPress={handleMarkAllAsRead}
-          style={({ pressed }) => [styles.markAllButton, pressed && styles.markAllButtonPressed]}
-        >
-          {isMarkingAll ? (
-            <ActivityIndicator color={clayColors.text} size="small" />
-          ) : (
-            <ClayText style={[styles.markAllText, !hasUnread && styles.markAllTextDisabled]} variant="button">
-              Đọc tất cả
-            </ClayText>
-          )}
-        </Pressable>
-      </View>
+    <View style={styles.screen}>
+      <ScreenHeader
+        // Desktop web: a page of the side navigation, with nothing to go back to.
+        onBack={isDesktop ? undefined : navigation.back}
+        right={
+          <ClayButton
+            accessibilityLabel="Đọc tất cả thông báo"
+            disabled={!hasUnread}
+            isLoading={isMarkingAll}
+            onPress={handleMarkAllAsRead}
+            size="sm"
+            title="Đọc tất cả"
+            variant="ghost"
+          />
+        }
+        title="Thông báo"
+      />
 
-      <View style={styles.filters}>
+      <View style={[styles.filters, isDesktop && styles.filtersDesktop, feedColumn]}>
         <FolderTabs
           onChange={setActiveTab}
           selected={activeTab}
@@ -301,136 +285,112 @@ export function NotificationsScreen() {
         />
       </View>
 
-      <FlatList
-        contentContainerStyle={styles.listContent}
-        data={isLoading ? [] : displayedNotifications}
-        keyExtractor={(item) => item.id}
-        initialNumToRender={6}
-        maxToRenderPerBatch={6}
-        windowSize={7}
-        removeClippedSubviews={Platform.OS === 'android'}
-        ListEmptyComponent={
-          isLoading ? (
-            <NotificationSkeleton />
-          ) : loadFailed ? (
-            <View style={styles.error}>
-              <ClayText style={styles.errorText} variant="body">
-                Không tải được thông báo. Kiểm tra kết nối rồi thử lại.
-              </ClayText>
-              <ClayButton
-                accessibilityLabel="Thử tải lại thông báo"
-                onPress={() => void loadNotifications()}
-                size="sm"
-                title="Thử lại"
-                variant="secondary"
+      <Animated.View style={[styles.list, { opacity: listOpacity }]}>
+        <FlatList
+          contentContainerStyle={[styles.listContent, feedColumn]}
+          data={rows}
+          keyExtractor={(row) => row.key}
+          initialNumToRender={12}
+          maxToRenderPerBatch={12}
+          windowSize={7}
+          removeClippedSubviews={Platform.OS === 'android'}
+          ListEmptyComponent={
+            isLoading ? (
+              <NotificationSkeleton />
+            ) : loadFailed ? (
+              <LoadError
+                message="Kiểm tra kết nối rồi thử lại."
+                onRetry={() => void loadNotifications()}
+                title="Không tải được thông báo"
               />
-            </View>
-          ) : (
-            <NotificationEmptyState activeTab={activeTab} />
-          )
-        }
-        ListFooterComponent={
-          <ListFooter
-            hasItems={displayedNotifications.length > 0}
-            hasMore={hasMore}
-            isLoadingMore={isLoadingMore}
-            loadMoreFailed={loadMoreFailed}
-            onRetry={loadMore}
-          />
-        }
-        onEndReached={loadMore}
-        onEndReachedThreshold={0.5}
-        onContentSizeChange={(_, height) => {
-          listHeightRef.current.content = height;
-          fillShortList();
-        }}
-        onLayout={(event) => {
-          listHeightRef.current.list = event.nativeEvent.layout.height;
-          fillShortList();
-        }}
-        refreshControl={
-          <RefreshControl
-            colors={[clayColors.primary]}
-            onRefresh={handleRefresh}
-            refreshing={isRefreshing}
-            tintColor={clayColors.primary}
-          />
-        }
-        renderItem={({ item }) => (
-          <NotificationItem
-            isFollowPending={pendingFollowIds.has(item.actor.id)}
-            notification={item}
-            onPressItem={handlePressItem}
-            onToggleFollowBack={handleToggleFollowBack}
-          />
-        )}
-        showsVerticalScrollIndicator={false}
-        style={styles.list}
-      />
+            ) : (
+              <NotificationEmptyState activeTab={activeTab} />
+            )
+          }
+          ListFooterComponent={
+            <ListFooter
+              hasItems={displayedNotifications.length > 0}
+              hasMore={hasMore}
+              isLoadingMore={isLoadingMore}
+              loadMoreFailed={loadMoreFailed}
+              onRetry={loadMore}
+            />
+          }
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.5}
+          onContentSizeChange={(_, height) => {
+            listHeightRef.current.content = height;
+            fillShortList();
+          }}
+          onLayout={(event) => {
+            listHeightRef.current.list = event.nativeEvent.layout.height;
+            fillShortList();
+          }}
+          refreshControl={
+            <RefreshControl
+              colors={[clayColors.primary]}
+              onRefresh={handleRefresh}
+              refreshing={isRefreshing}
+              tintColor={clayColors.primary}
+            />
+          }
+          renderItem={({ index, item: row }) =>
+            row.type === 'header' ? (
+              <ClayText
+                level={2}
+                style={[styles.section, !isDesktop && styles.sectionInset, index === 0 && styles.sectionFirst]}
+                variant="heading"
+              >
+                {row.title}
+              </ClayText>
+            ) : (
+              <NotificationItem
+                first={row.first}
+                isFollowPending={pendingFollowIds.has(row.item.actor.id)}
+                last={row.last}
+                notification={row.item}
+                onPressItem={handlePressItem}
+                onToggleFollowBack={handleToggleFollowBack}
+              />
+            )
+          }
+          // A mouse needs the scrollbar; a touch screen does not.
+          showsVerticalScrollIndicator={isDesktop}
+          style={styles.list}
+        />
+      </Animated.View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  backButton: {
-    alignItems: 'center',
-    height: clayDimensions.minTouchTarget,
-    justifyContent: 'center',
-    width: clayDimensions.minTouchTarget,
-  },
-  error: {
-    alignItems: 'flex-start',
-    gap: claySpacing.md,
-    padding: clayDimensions.gutter,
-  },
-  errorText: {
-    color: clayColors.textSecondary,
-  },
+const styles = themed(() => StyleSheet.create({
   filters: {
-    borderBottomColor: clayColors.border,
-    borderBottomWidth: 1,
-    paddingBottom: claySpacing.md,
+    paddingBottom: claySpacing.base,
     paddingHorizontal: clayDimensions.gutter,
-    paddingTop: claySpacing.xs,
+    paddingTop: claySpacing.md,
   },
-  // Same bar as ScreenHeader, with a text action on the right instead of an icon.
-  header: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    paddingHorizontal: claySpacing.sm,
-    paddingVertical: claySpacing.sm,
-  },
-  headerTitle: {
-    flex: 1,
-    fontFamily: fontFamilies.bold,
-    fontSize: 18,
-    lineHeight: 24,
+  // Desktop web: the folders line up with the blocks below.
+  filtersDesktop: {
+    paddingHorizontal: 0,
   },
   list: {
     flex: 1,
   },
   listContent: {
-    paddingBottom: claySpacing.xl,
-  },
-  markAllButton: {
-    alignItems: 'center',
-    borderRadius: clayRadii.control,
-    justifyContent: 'center',
-    minHeight: clayDimensions.minTouchTarget,
-    paddingHorizontal: claySpacing.sm,
-  },
-  markAllButtonPressed: {
-    backgroundColor: clayColors.surfaceWell,
-  },
-  // Ink, not the brand hue: a header action is chrome, and ink reads at full contrast.
-  markAllText: {
-    color: clayColors.text,
-  },
-  markAllTextDisabled: {
-    color: clayColors.caption,
+    paddingBottom: claySpacing.xxl,
   },
   screen: {
     backgroundColor: clayColors.canvas,
     flex: 1,
   },
-});
+  section: {
+    marginBottom: claySpacing.sm,
+    marginTop: claySpacing.xl,
+  },
+  sectionFirst: {
+    marginTop: 0,
+  },
+  sectionInset: {
+    paddingHorizontal: clayDimensions.gutter,
+  },
+}));

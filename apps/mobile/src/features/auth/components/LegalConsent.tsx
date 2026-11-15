@@ -3,8 +3,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayText } from '../../../components/ui/ClayText';
 import { clayColors } from '../../../theme/colors';
+import { isHovered } from '../../../theme/layout';
 import { clayDimensions, claySpacing } from '../../../theme/spacing';
 import { fontFamilies } from '../../../theme/typography';
+import { themed } from '../../../theme/themed';
 
 export type LegalDoc = 'community' | 'privacy' | 'terms';
 
@@ -54,9 +56,11 @@ export function LegalConsent({ checked, lead = 'Tôi đồng ý với', onChange
         onPress={toggle}
         style={styles.boxTarget}
       >
-        <View style={[styles.box, checked && styles.boxChecked]}>
-          {checked ? <ClayIcon color={clayColors.onPrimary} name="Check" size={14} /> : null}
-        </View>
+        {(state) => (
+          <View style={[styles.box, isHovered(state) && styles.boxHovered, checked && styles.boxChecked]}>
+            {checked ? <ClayIcon color={clayColors.surface} name="Check" size={14} /> : null}
+          </View>
+        )}
       </Pressable>
       <ClayText onPress={toggle} style={[styles.sentence, styles.rowText]} variant="caption">
         {sentence}
@@ -65,7 +69,7 @@ export function LegalConsent({ checked, lead = 'Tôi đồng ý với', onChange
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   box: {
     alignItems: 'center',
     backgroundColor: clayColors.surface,
@@ -79,6 +83,9 @@ const styles = StyleSheet.create({
   // Ink, not the brand hue: the screen's one brand mark is its primary button.
   boxChecked: {
     backgroundColor: clayColors.text,
+    borderColor: clayColors.text,
+  },
+  boxHovered: {
     borderColor: clayColors.text,
   },
   boxTarget: {
@@ -106,4 +113,4 @@ const styles = StyleSheet.create({
     color: clayColors.textSecondary,
     marginBottom: claySpacing.base,
   },
-});
+}));

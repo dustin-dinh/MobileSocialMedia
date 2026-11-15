@@ -5,6 +5,7 @@ import { StyleSheet } from 'react-native';
 import { clayColors } from '../../theme/colors';
 import { fontFamilies } from '../../theme/typography';
 import { ClayText, type ClayTextVariant } from '../ui/ClayText';
+import { themed } from '../../theme/themed';
 
 type RichTextProps = {
   numberOfLines?: number;
@@ -62,9 +63,10 @@ export const RichText = memo(function RichText({
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
+  // Hashtags and mentions are links: the cool accent, one weight up from the text around them.
   token: {
-    color: clayColors.primary,
-    fontFamily: fontFamilies.semiBold,
+    color: clayColors.accent,
+    fontFamily: fontFamilies.medium,
   },
-});
+}));

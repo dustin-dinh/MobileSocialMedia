@@ -1,26 +1,33 @@
-import { memo, useCallback, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   FlatList,
   Pressable,
   StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import type { HostInstance } from 'react-native';
 import { Image } from 'expo-image';
 
 import { formatTimeAgo } from '../../../utils/formatTimeAgo';
 import { clayColors } from '../../../theme/colors';
-import { fontFamilies, tabularNums } from '../../../theme/typography';
+import { clayStyles } from '../../../theme/clay';
+import { isHovered, useLayout, webLayout } from '../../../theme/layout';
+import { clayMotion, useReducedMotion } from '../../../theme/motion';
+import { tabularNums } from '../../../theme/typography';
 import { feedSpacing } from '../feedTheme';
-import { clayDimensions, clayRadii } from '../../../theme/spacing';
+import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { ClaySurface } from '../../../components/ui/ClaySurface';
 import { ClayText } from '../../../components/ui/ClayText';
 import { ClayIcon } from '../../../components/icons/ClayIcon';
+import { ImageViewer } from '../../../components/common/ImageViewer';
+import { UserAvatar } from '../../../components/common/UserAvatar';
+import { zoomInCursor } from '../../../components/common/ZoomableImage';
 import type { Post, PostMedia } from '../types';
 import { FeedVideo } from './FeedVideo';
 import { SENSITIVE_BLUR_RADIUS, SensitiveCover } from './SensitiveCover';
-import { ReactionPicker } from './ReactionPicker';
+import { ReactionBar, ReactionPicker } from './ReactionPicker';
 import { reactionOf, type ReactionType } from '../reactions';
 import { RichText } from '../../../components/common/RichText';
 import { showToast } from '../../../components/common/toast';
@@ -37,51 +44,33 @@ import { PostPrivacyModal } from '../../post/components/PostPrivacyModal';
 import { postService } from '../../post/services/postService';
 import { feedEvents } from '../feedEvents';
 import { setUserMuted } from '../../profile/muteUser';
+import { themed } from '../../../theme/themed';
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
-const SCREEN_WIDTH = Dimensions.get('window').width;
-// Media runs the content width (inside the page margins) with radius 8, in
-// every post; one height for photos so text below starts on the same rhythm.
-const MEDIA_WIDTH = SCREEN_WIDTH - feedSpacing.cardPadding * 2;
-const MEDIA_HEIGHT = Math.round(MEDIA_WIDTH * 0.75);
-// Several photos: each slide leaves the next one peeking in, so it reads as swipeable.
-const SLIDE_GAP = 8;
-const SLIDE_WIDTH = Math.round(MEDIA_WIDTH * 0.86);
 const AVATAR_SIZE = 40;
+// Photos keep their own shape between portrait 4:5 and wide 1.91:1, like the
+// chat and the profile grid; without a known size they are 4:3.
+const MIN_RATIO = 0.8;
+const MAX_RATIO = 1.91;
+const DEFAULT_RATIO = 4 / 3;
+
+/**
+ * The media box: as wide as the card's media area (the whole card on phones,
+ * inside the margins on desktop web) and never taller than the window allows.
+ */
+type MediaBox = { maxHeight: number; width: number };
+
+const ratioOf = (media: PostMedia) =>
+  media.width && media.height
+    ? Math.min(MAX_RATIO, Math.max(MIN_RATIO, media.width / media.height))
+    : DEFAULT_RATIO;
 
 // ---------------------------------------------------------------------------
 // Sub-components
 // ---------------------------------------------------------------------------
-
-/** Renders the author's avatar with fallback initials. */
-function Avatar({ author }: { author: Post['author'] }) {
-  const initials = (author.displayName ?? author.username)
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
-  return (
-    author.avatarUrl ? (
-      <Image
-        source={{ uri: author.avatarUrl }}
-        style={styles.avatar}
-        contentFit="cover"
-        cachePolicy="memory-disk"
-      />
-    ) : (
-      <View style={[styles.avatar, styles.avatarFallback]}>
-        <ClayText variant="caption" style={styles.avatarInitials}>
-          {initials}
-        </ClayText>
-      </View>
-    )
-  );
-}
 
 /** Compact number formatter (1200 → "1.2K"). */
 function formatCount(n: number): string {
@@ -105,64 +94,172 @@ function formatCount(n: number): string {
  * media id. A sensitive image stays blurred under a cover until tapped; its
  * author sees it clear, as the sender of a chat image does.
  */
-function PostImage({ isOwn = false, media, single = false }: { isOwn?: boolean; media: PostMedia; single?: boolean }) {
-  const [loaded, setLoaded] = useState(!single);
-  const [revealed, setRevealed] = useState(false);
-  const isBlurred = Boolean(media.sensitive) && !revealed && !isOwn;
+function PostImage({
+  isBlurred,
+  media,
+  onOpen,
+  onReveal,
+  size,
+}: {
+  isBlurred: boolean;
+  media: PostMedia;
+  /** Opens the full-screen viewer on this picture; not for a video poster or a picture still under its cover. */
+  onOpen?: () => void;
+  onReveal: () => void;
+  size: { height: number; width: number };
+}) {
+  // A video inside a carousel shows its poster.
+  const uri = media.type === 'VIDEO' ? (media.thumbnailUrl ?? media.url) : media.url;
+  const picture = (
+    <Image
+      accessibilityIgnoresInvertColors
+      accessibilityLabel={isBlurred ? 'Ảnh có thể nhạy cảm, đang bị làm mờ' : undefined}
+      blurRadius={isBlurred ? SENSITIVE_BLUR_RADIUS : 0}
+      cachePolicy="memory-disk"
+      contentFit="cover"
+      source={{ cacheKey: `post-media-${media.id}`, uri }}
+      style={size}
+      transition={clayMotion.base}
+    />
+  );
 
   return (
-    <View style={single ? styles.mediaSingle : styles.carouselSlide}>
-      {!loaded && <View style={styles.mediaPlaceholder} />}
-      <Image
-        accessibilityIgnoresInvertColors
-        accessibilityLabel={isBlurred ? 'Ảnh có thể nhạy cảm, đang bị làm mờ' : undefined}
-        blurRadius={isBlurred ? SENSITIVE_BLUR_RADIUS : 0}
-        source={{ cacheKey: `post-media-${media.id}`, uri: media.url }}
-        style={single ? [styles.mediaSingleImage, !loaded && styles.hidden] : styles.carouselImage}
-        contentFit="cover"
-        cachePolicy="memory-disk"
-        onLoad={() => setLoaded(true)}
-      />
-      {isBlurred ? <SensitiveCover onReveal={() => setRevealed(true)} /> : null}
+    // The well shows until the picture fades in, so the post never jumps.
+    <View style={[styles.mediaWell, size]}>
+      {onOpen && !isBlurred ? (
+        <Pressable accessibilityLabel="Xem ảnh phóng to" accessibilityRole="imagebutton" onPress={onOpen} style={zoomInCursor}>
+          {picture}
+        </Pressable>
+      ) : (
+        picture
+      )}
+      {isBlurred ? <SensitiveCover onReveal={onReveal} /> : null}
     </View>
   );
 }
 
-function SlideGap() {
-  return <View style={styles.slideGap} />;
-}
-
 function MediaGrid({
+  box,
   isOwn,
   items,
   onPressVideo,
+  radius,
 }: {
+  box: MediaBox;
   isOwn: boolean;
   items: PostMedia[];
   onPressVideo: () => void;
+  /** 0 on phones (edge to edge), the media radius inside a desktop card. */
+  radius: number;
 }) {
-  if (items.length === 1) {
-    return items[0].type === 'VIDEO' ? (
-      <FeedVideo media={items[0]} onPress={onPressVideo} />
-    ) : (
-      <PostImage isOwn={isOwn} media={items[0]} single />
+  const { isDesktop } = useLayout();
+  const listRef = useRef<FlatList<PostMedia>>(null);
+  const [slide, setSlide] = useState(0);
+  // Sensitive pictures the person has chosen to show (the author sees their own clear).
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
+  const [viewerAt, setViewerAt] = useState<number | null>(null);
+  const first = items[0];
+  const isBlurred = (media: PostMedia) => Boolean(media.sensitive) && !revealed.has(media.id) && !isOwn;
+  // The viewer swipes through the pictures that are showing: videos and covered pictures stay out of it.
+  const viewable = items.filter((media) => media.type === 'IMAGE' && !isBlurred(media));
+  const renderImage = (media: PostMedia, size: { height: number; width: number }) => (
+    <PostImage
+      isBlurred={isBlurred(media)}
+      media={media}
+      onOpen={media.type === 'IMAGE' ? () => setViewerAt(viewable.findIndex((item) => item.id === media.id)) : undefined}
+      onReveal={() => setRevealed((current) => new Set(current).add(media.id))}
+      size={size}
+    />
+  );
+  const viewer =
+    viewerAt !== null && viewable.length > 0 ? (
+      <ImageViewer images={viewable.map((media) => media.url)} index={viewerAt} onClose={() => setViewerAt(null)} />
+    ) : null;
+
+  if (items.length === 1 && first.type === 'VIDEO') {
+    // A 4:5 poster as wide as the box would be taller than a short window:
+    // it keeps its ratio and stands centred on a dark stage instead.
+    const height = Math.min(Math.round(box.width * 1.25), box.maxHeight);
+
+    return (
+      <View style={[styles.videoStage, { borderRadius: radius }]}>
+        <FeedVideo
+          media={first}
+          onPress={onPressVideo}
+          style={{ alignSelf: 'center', borderRadius: 0, height, width: Math.round(height * 0.8) }}
+        />
+      </View>
     );
   }
 
+  // One height for every slide, from the first picture, so the card does not resize while swiping.
+  const size = { height: Math.min(Math.round(box.width / ratioOf(first)), box.maxHeight), width: box.width };
+
+  if (items.length === 1) {
+    return (
+      <View style={[styles.clip, { borderRadius: radius }]}>
+        {renderImage(first, size)}
+        {viewer}
+      </View>
+    );
+  }
+
+  const goTo = (index: number) =>
+    listRef.current?.scrollToOffset({ animated: true, offset: index * size.width });
+
   return (
-    <FlatList
-      data={items}
-      decelerationRate="fast"
-      disableIntervalMomentum
-      horizontal
-      ItemSeparatorComponent={SlideGap}
-      keyExtractor={(item) => item.id}
-      renderItem={({ item }) => <PostImage isOwn={isOwn} media={item} />}
-      showsHorizontalScrollIndicator={false}
-      snapToAlignment="start"
-      snapToInterval={SLIDE_WIDTH + SLIDE_GAP}
-      style={styles.carousel}
-    />
+    <View style={[styles.clip, { borderRadius: radius }]}>
+      <FlatList
+        data={items}
+        decelerationRate="fast"
+        extraData={revealed}
+        getItemLayout={(_, index) => ({ index, length: size.width, offset: index * size.width })}
+        horizontal
+        keyExtractor={(item) => item.id}
+        onScroll={(event) => setSlide(Math.round(event.nativeEvent.contentOffset.x / size.width))}
+        pagingEnabled
+        ref={listRef}
+        renderItem={({ item }) => renderImage(item, size)}
+        scrollEventThrottle={32}
+        showsHorizontalScrollIndicator={false}
+        style={{ width: size.width }}
+      />
+      {viewer}
+      <View pointerEvents="none" style={styles.dots}>
+        {items.map((item, index) => (
+          <View key={item.id} style={[styles.dot, index === slide && styles.dotActive]} />
+        ))}
+      </View>
+      {/* A mouse cannot swipe: desktop web gets previous / next buttons. */}
+      {isDesktop && slide > 0 ? (
+        <Pressable
+          accessibilityLabel="Ảnh trước"
+          accessibilityRole="button"
+          onPress={() => goTo(slide - 1)}
+          style={(state) => [
+            styles.carouselArrow,
+            styles.carouselArrowLeft,
+            isHovered(state) && styles.carouselArrowHover,
+          ]}
+        >
+          <ClayIcon color={clayColors.onPrimary} name="CaretLeft" size={20} weight="bold" />
+        </Pressable>
+      ) : null}
+      {isDesktop && slide < items.length - 1 ? (
+        <Pressable
+          accessibilityLabel="Ảnh sau"
+          accessibilityRole="button"
+          onPress={() => goTo(slide + 1)}
+          style={(state) => [
+            styles.carouselArrow,
+            styles.carouselArrowRight,
+            isHovered(state) && styles.carouselArrowHover,
+          ]}
+        >
+          <ClayIcon color={clayColors.onPrimary} name="CaretRight" size={20} weight="bold" />
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -188,6 +285,16 @@ export const PostCard = memo(function PostCard({
 }: PostCardProps) {
   const { user } = useAuthSession();
   const likeScale = useRef(new Animated.Value(1)).current;
+  const reducedMotion = useReducedMotion();
+  const { isDesktop } = useLayout();
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
+  // The media box is measured: the card, not the screen, sets its width (a phone's
+  // card is the screen; on desktop web it is the column inside its margins).
+  const [measuredWidth, setMeasuredWidth] = useState(
+    isDesktop ? webLayout.feedWidth - 2 - feedSpacing.cardPadding * 2 : windowWidth,
+  );
+  // Media stops short of the window's height, leaving the page's title row in view.
+  const mediaBox: MediaBox = { maxHeight: Math.max(240, windowHeight - 140), width: measuredWidth };
 
   // ── Modal states ───────────────────────────────────────────────────
   const [isOptionsModalOpen, setIsOptionsModalOpen] = useState(false);
@@ -223,32 +330,79 @@ export const PostCard = memo(function PostCard({
     }
   }, [post.id]);
 
-  const handleLike = useCallback(() => {
+  // The heart pops when a like is given, not when it is taken back.
+  const popLike = useCallback(() => {
+    if (reducedMotion) {
+      return;
+    }
+
     Animated.sequence([
       Animated.timing(likeScale, {
-        duration: 100,
-        toValue: 1.35,
+        duration: clayMotion.fast,
+        easing: clayMotion.easeOut,
+        toValue: 1.3,
         useNativeDriver: true,
       }),
-      Animated.spring(likeScale, {
-        friction: 3,
-        toValue: 1,
-        useNativeDriver: true,
-      }),
+      Animated.spring(likeScale, { friction: 4, toValue: 1, useNativeDriver: true }),
     ]).start();
+  }, [likeScale, reducedMotion]);
+
+  const handleLike = useCallback(() => {
+    if (!post.isLiked) {
+      popLike();
+    }
 
     onToggleLike?.(post);
-  }, [likeScale, onToggleLike, post]);
+  }, [onToggleLike, popLike, post]);
 
   // Held like button: pick one of the reactions. Picking the current one removes it.
-  const likeButtonRef = useRef<View>(null);
+  const likeButtonRef = useRef<HostInstance>(null);
   const [reactionAnchor, setReactionAnchor] = useState<{ x: number; y: number } | null>(null);
+
+  // Desktop web: a mouse cannot long-press comfortably, so the reactions also
+  // open after a short hover on the like button and close once the pointer has
+  // left both the button and the bar.
+  const [isHoverPickerOpen, setIsHoverPickerOpen] = useState(false);
+  const hover = useRef({
+    onBar: false,
+    onButton: false,
+    timer: null as ReturnType<typeof setTimeout> | null,
+  });
+
+  // Leaving the button and entering the bar arrive in either order, so each
+  // event records where the pointer is and the outcome is decided after a pause.
+  const trackHover = useCallback((change: { onBar?: boolean; onButton?: boolean }) => {
+    const state = Object.assign(hover.current, change);
+    const isInside = state.onBar || state.onButton;
+
+    if (state.timer) {
+      clearTimeout(state.timer);
+    }
+
+    state.timer = setTimeout(() => setIsHoverPickerOpen(isInside), isInside ? 400 : 200);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (hover.current.timer) {
+        clearTimeout(hover.current.timer);
+      }
+    },
+    [],
+  );
 
   const handleReact = useCallback(
     async (type: ReactionType) => {
       setReactionAnchor(null);
+      // The bar goes away under the pointer, so no "left the bar" event will come.
+      hover.current.onBar = false;
+      setIsHoverPickerOpen(false);
 
       const next = post.myReaction === type ? null : type;
+
+      if (next !== null) {
+        popLike();
+      }
 
       // Every list showing this post updates through the feed event.
       feedEvents.emitPostUpdated({
@@ -265,7 +419,7 @@ export const PostCard = memo(function PostCard({
         showToast('Không gửi được cảm xúc. Vui lòng thử lại.', 'error');
       }
     },
-    [post],
+    [popLike, post],
   );
 
   // The plain heart is LIKE; any other reaction shows its own emoji.
@@ -292,7 +446,7 @@ export const PostCard = memo(function PostCard({
       onPress={() => navigation.openProfile(post.repost!.by.id)}
       style={styles.repostBanner}
     >
-      <ClayIcon name="Repeat" size={14} weight="bold" color={clayColors.caption} />
+      <ClayIcon name="Repeat" size={16} weight="bold" color={clayColors.textSecondary} />
       <ClayText variant="meta" style={styles.repostBannerText} numberOfLines={1}>
         {post.repost.by.id === user?.id
           ? 'Bạn'
@@ -302,10 +456,23 @@ export const PostCard = memo(function PostCard({
     </Pressable>
   ) : null;
 
+  const cardStyle = [
+    styles.card,
+    isDesktop && (isDetail ? styles.cardDesktopDetail : styles.cardDesktop),
+  ];
+  const openAuthor = () => navigation.openProfile(post.author.id);
+  const openDetail = isDetail
+    ? undefined
+    : () => navigation.open('PostDetail', { postId: post.id });
+  // Audience mark: a small glyph after the time, so the card says who can see it without words.
+  const privacyIcon = Boolean(post.privacy) && (
+    <ClayIcon name={privacyIconName} size={16} weight="light" color={clayColors.caption} />
+  );
+
   // The original of this repost was deleted or is no longer visible.
   if (post.unavailable) {
     return (
-      <ClaySurface variant="flat" style={styles.card}>
+      <ClaySurface variant="flat" style={cardStyle}>
         {repostBanner}
         <View style={styles.unavailable}>
           <ClayIcon name="EyeSlash" size={20} weight="regular" color={clayColors.caption} />
@@ -318,44 +485,87 @@ export const PostCard = memo(function PostCard({
   }
 
   return (
-    <ClaySurface variant="flat" style={styles.card}>
+    <ClaySurface variant="flat" style={cardStyle}>
       {repostBanner}
       {/* ── Header ─────────────────────────────────────────── */}
       <View style={styles.header}>
-        <Pressable
-          accessibilityLabel={`Xem trang cá nhân của ${displayName}`}
-          accessibilityRole="button"
-          onPress={() => navigation.openProfile(post.author.id)}
-          style={styles.authorButton}
-        >
-        <Avatar author={post.author} />
-        <View style={styles.headerText}>
-          <ClayText variant="heading" style={styles.displayName} numberOfLines={1}>
-            {displayName}
-          </ClayText>
-          <View style={styles.headerMeta}>
-            <ClayText variant="caption" style={styles.metaText} numberOfLines={1}>
-              @{post.author.username} · {formatTimeAgo(post.createdAt)}
-            </ClayText>
-            {Boolean(post.privacy) && (
-              <ClayIcon
-                name={privacyIconName}
-                size={13}
-                weight="regular"
-                color={clayColors.caption}
-              />
-            )}
+        {isDesktop ? (
+          // Desktop web: the avatar and the name open the profile, and the time is
+          // its own link to the post (a mouse expects each to be a separate target).
+          <View style={styles.authorButton}>
+            <Pressable
+              accessibilityLabel={`Xem trang cá nhân của ${displayName}`}
+              accessibilityRole="button"
+              onPress={openAuthor}
+            >
+              <UserAvatar avatarUrl={post.author.avatarUrl} name={displayName} size={AVATAR_SIZE} />
+            </Pressable>
+            <View style={styles.headerText}>
+              <ClayText
+                numberOfLines={1}
+                onPress={openAuthor}
+                style={[styles.displayName, styles.nameLink]}
+                variant="heading"
+              >
+                {displayName}
+              </ClayText>
+              <View style={styles.headerMeta}>
+                <ClayText variant="caption" style={styles.metaText} numberOfLines={1}>
+                  @{post.author.username} ·
+                </ClayText>
+                {/* A button, not a link: react-native-web's link has no href, so Enter would not open it. */}
+                <Pressable
+                  accessibilityLabel={`Mở bài viết, ${formatTimeAgo(post.createdAt)}`}
+                  accessibilityRole="button"
+                  disabled={!openDetail}
+                  onPress={openDetail}
+                  style={styles.timeLink}
+                >
+                  {(state) => (
+                    <ClayText
+                      style={[styles.metaTime, isHovered(state) && styles.linkHover]}
+                      variant="caption"
+                    >
+                      {formatTimeAgo(post.createdAt)}
+                    </ClayText>
+                  )}
+                </Pressable>
+                {privacyIcon}
+              </View>
+            </View>
           </View>
-        </View>
-        </Pressable>
+        ) : (
+          <Pressable
+            accessibilityLabel={`Xem trang cá nhân của ${displayName}`}
+            accessibilityRole="button"
+            onPress={openAuthor}
+            style={styles.authorButton}
+          >
+            <UserAvatar avatarUrl={post.author.avatarUrl} name={displayName} size={AVATAR_SIZE} />
+            <View style={styles.headerText}>
+              <ClayText variant="heading" style={styles.displayName} numberOfLines={1}>
+                {displayName}
+              </ClayText>
+              <View style={styles.headerMeta}>
+                <ClayText variant="caption" style={styles.metaText} numberOfLines={1}>
+                  @{post.author.username} · {formatTimeAgo(post.createdAt)}
+                </ClayText>
+                {privacyIcon}
+              </View>
+            </View>
+          </Pressable>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="More options"
-          hitSlop={10}
+          hitSlop={4}
           onPress={() => setIsOptionsModalOpen(true)}
-          style={styles.moreButton}
+          style={(state) => [
+            styles.moreButton,
+            (state.pressed || isHovered(state)) && styles.actionHover,
+          ]}
         >
-          <ClayIcon name="DotsThree" size={20} weight="bold" color={clayColors.caption} />
+          <ClayIcon name="DotsThree" size={24} weight="bold" color={clayColors.textSecondary} />
         </Pressable>
       </View>
 
@@ -364,109 +574,138 @@ export const PostCard = memo(function PostCard({
         <RichText
           onPressHashtag={navigation.openHashtag}
           onPressMention={navigation.openMention}
-          onPressText={
-            isDetail ? undefined : () => navigation.open('PostDetail', { postId: post.id })
-          }
-          style={styles.content}
+          onPressText={openDetail}
+          style={[styles.content, isDesktop && styles.contentDesktop]}
           text={post.content}
         />
       )}
 
       {/* ── Media ──────────────────────────────────── */}
       {post.media.length > 0 && (
-        <View style={styles.mediaContainer}>
+        <View
+          onLayout={(event) =>
+            setMeasuredWidth(
+              Math.floor(event.nativeEvent.layout.width) - (isDesktop ? feedSpacing.cardPadding * 2 : 0),
+            )
+          }
+          style={[styles.mediaContainer, isDesktop && styles.mediaContainerDesktop]}
+        >
           <MediaGrid
+            box={mediaBox}
             isOwn={isAuthor}
             items={post.media}
             onPressVideo={() => navigation.open('ReelViewer', { post })}
+            radius={isDesktop ? clayRadii.media : 0}
           />
         </View>
       )}
 
       {/* ── Action Bar ─────────────────────────────────────── */}
       <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={post.isLiked ? 'Unlike post' : 'Like post'}
-            accessibilityHint="Nhấn giữ để chọn cảm xúc khác"
-            delayLongPress={280}
-            onLongPress={() =>
-              likeButtonRef.current?.measureInWindow((x, y) => setReactionAnchor({ x, y }))
-            }
-            onPress={handleLike}
-            ref={likeButtonRef}
-            style={styles.actionButton}
-            hitSlop={8}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={post.isLiked ? 'Unlike post' : 'Like post'}
+          accessibilityHint="Nhấn giữ để chọn cảm xúc khác"
+          delayLongPress={280}
+          onHoverIn={isDesktop ? () => trackHover({ onButton: true }) : undefined}
+          onHoverOut={isDesktop ? () => trackHover({ onButton: false }) : undefined}
+          onLongPress={() =>
+            likeButtonRef.current?.measureInWindow((x, y) => setReactionAnchor({ x, y }))
+          }
+          onPress={handleLike}
+          ref={likeButtonRef}
+          style={(state) => [
+            styles.actionButton,
+            (state.pressed || isHovered(state)) && styles.actionHover,
+          ]}
+        >
+          <Animated.View style={{ transform: [{ scale: likeScale }] }}>
+            {otherReaction ? (
+              <ClayText style={styles.reactionEmoji} variant="body">
+                {otherReaction.emoji}
+              </ClayText>
+            ) : (
+              <ClayIcon
+                name="Heart"
+                size={24}
+                weight={post.isLiked ? 'fill' : 'regular'}
+                color={post.isLiked ? clayColors.liked : clayColors.textSecondary}
+              />
+            )}
+          </Animated.View>
+          <ClayText
+            variant="caption"
+            style={[styles.actionCount, post.isLiked && styles.actionCountLiked]}
           >
-            <Animated.View style={{ transform: [{ scale: likeScale }] }}>
-              {otherReaction ? (
-                <ClayText style={styles.reactionEmoji} variant="body">
-                  {otherReaction.emoji}
-                </ClayText>
-              ) : (
-                <ClayIcon
-                  name="Heart"
-                  size={20}
-                  weight={post.isLiked ? 'fill' : 'regular'}
-                  color={post.isLiked ? clayColors.liked : clayColors.caption}
-                />
-              )}
-            </Animated.View>
+            {formatCount(post.likesCount)}
+          </ClayText>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Comments"
+          onPress={() => onPressComment?.(post)}
+          style={(state) => [
+            styles.actionButton,
+            (state.pressed || isHovered(state)) && styles.actionHover,
+          ]}
+        >
+          <ClayIcon name="ChatCircle" size={24} weight="regular" color={clayColors.textSecondary} />
+          <ClayText variant="caption" style={styles.actionCount}>
+            {formatCount(post.commentsCount)}
+          </ClayText>
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={post.isReposted ? 'Undo repost' : 'Repost'}
+          accessibilityState={{ disabled: !canRepost }}
+          disabled={!canRepost}
+          onPress={handleToggleRepost}
+          style={(state) => [
+            styles.actionButton,
+            (state.pressed || isHovered(state)) && styles.actionHover,
+            !canRepost && styles.actionDisabled,
+          ]}
+        >
+          <ClayIcon
+            name="Repeat"
+            size={24}
+            weight={post.isReposted ? 'bold' : 'regular'}
+            color={post.isReposted ? clayColors.accent : clayColors.textSecondary}
+          />
+          {(post.repostsCount ?? 0) > 0 && (
             <ClayText
               variant="caption"
-              style={[styles.actionCount, post.isLiked && styles.actionCountLiked]}
+              style={[styles.actionCount, post.isReposted && styles.actionCountReposted]}
             >
-              {formatCount(post.likesCount)}
+              {formatCount(post.repostsCount ?? 0)}
             </ClayText>
-          </Pressable>
+          )}
+        </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Comments"
-            onPress={() => onPressComment?.(post)}
-            style={styles.actionButton}
-            hitSlop={8}
-          >
-            <ClayIcon name="ChatCircle" size={20} weight="regular" color={clayColors.caption} />
-            <ClayText variant="caption" style={styles.actionCount}>
-              {formatCount(post.commentsCount)}
-            </ClayText>
-          </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Share post"
+          onPress={() => setIsShareModalOpen(true)}
+          style={(state) => [
+            styles.actionButton,
+            styles.shareButton,
+            (state.pressed || isHovered(state)) && styles.actionHover,
+          ]}
+        >
+          <ClayIcon name="ShareNetwork" size={24} weight="regular" color={clayColors.textSecondary} />
+        </Pressable>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={post.isReposted ? 'Undo repost' : 'Repost'}
-            accessibilityState={{ disabled: !canRepost }}
-            disabled={!canRepost}
-            onPress={handleToggleRepost}
-            style={[styles.actionButton, !canRepost && styles.actionDisabled]}
-            hitSlop={8}
-          >
-            <ClayIcon
-              name="Repeat"
-              size={20}
-              weight={post.isReposted ? 'bold' : 'regular'}
-              color={post.isReposted ? clayColors.text : clayColors.caption}
-            />
-            {(post.repostsCount ?? 0) > 0 && (
-              <ClayText
-                variant="caption"
-                style={[styles.actionCount, post.isReposted && styles.actionCountReposted]}
-              >
-                {formatCount(post.repostsCount ?? 0)}
-              </ClayText>
-            )}
-          </Pressable>
-
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share post"
-            onPress={() => setIsShareModalOpen(true)}
-            style={[styles.actionButton, styles.shareButton]}
-            hitSlop={8}
-          >
-            <ClayIcon name="ShareNetwork" size={20} weight="regular" color={clayColors.caption} />
-          </Pressable>
+        {isHoverPickerOpen ? (
+          <ReactionBar
+            onHoverIn={() => trackHover({ onBar: true })}
+            onHoverOut={() => trackHover({ onBar: false })}
+            onSelect={handleReact}
+            selected={post.myReaction}
+            style={styles.hoverReactions}
+          />
+        ) : null}
       </View>
 
       <ReactionPicker
@@ -541,162 +780,211 @@ export const PostCard = memo(function PostCard({
 // Styles
 // ---------------------------------------------------------------------------
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
+  // Buttons pad 12 inside a row padded 4, so the first icon starts on the 16px margin.
   actionButton: {
     alignItems: 'center',
+    borderRadius: clayRadii.control,
     flexDirection: 'row',
-    gap: 6,
+    gap: claySpacing.sm - 2,
     height: clayDimensions.minTouchTarget,
-    minWidth: 72,
-    paddingHorizontal: 8,
+    minWidth: clayDimensions.minTouchTarget,
+    paddingHorizontal: claySpacing.md,
   },
   actionCount: {
     ...tabularNums,
-    color: clayColors.caption,
-  },
-  reactionEmoji: {
-    fontSize: 18,
-    lineHeight: 22,
-  },
-  actionDisabled: {
-    opacity: 0.4,
+    color: clayColors.textSecondary,
   },
   actionCountLiked: {
     color: clayColors.liked,
   },
   actionCountReposted: {
-    color: clayColors.text,
+    color: clayColors.success,
+  },
+  actionDisabled: {
+    opacity: 0.4,
+  },
+  actionHover: {
+    backgroundColor: clayColors.surfaceWell,
+  },
+  actions: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    paddingBottom: claySpacing.xs,
+    paddingHorizontal: feedSpacing.cardPadding - claySpacing.md,
+    paddingTop: claySpacing.xs,
   },
   authorButton: {
     alignItems: 'center',
     flex: 1,
     flexDirection: 'row',
   },
-  repostBanner: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 6,
-    minHeight: 32,
-    paddingHorizontal: feedSpacing.cardPadding,
-    paddingTop: 8,
-  },
-  repostBannerText: {
-    color: clayColors.caption,
-    flexShrink: 1,
-  },
-  unavailable: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 8,
-    padding: feedSpacing.cardPadding,
-  },
-  unavailableText: {
-    color: clayColors.caption,
-  },
-  actions: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    paddingBottom: 4,
-    // Buttons pad 8px, so the first icon starts on the 16px margin.
-    paddingHorizontal: feedSpacing.cardPadding - 8,
-  },
-  avatar: {
-    backgroundColor: clayColors.surfaceWell,
-    borderRadius: AVATAR_SIZE / 2,
-    height: AVATAR_SIZE,
-    width: AVATAR_SIZE,
-  },
-  avatarFallback: {
-    alignItems: 'center',
-    backgroundColor: clayColors.primarySoft,
-    justifyContent: 'center',
-  },
-  avatarInitials: {
-    color: clayColors.primaryInk,
-    fontFamily: fontFamilies.semiBold,
-    fontSize: 14,
-  },
+  // Phones: a full-width block of the feed, set apart by the strip of ground below it.
   card: {
     backgroundColor: clayColors.surface,
     marginBottom: feedSpacing.cardGap,
   },
-  carousel: {
-    borderRadius: clayRadii.media,
-    width: MEDIA_WIDTH,
+  // Desktop web: a raised block in the column; on the detail page the column is the block.
+  cardDesktop: {
+    ...clayStyles.raised,
+    marginBottom: claySpacing.md,
   },
-  carouselImage: {
-    backgroundColor: clayColors.surfaceWell,
-    height: MEDIA_HEIGHT,
-    width: SLIDE_WIDTH,
+  cardDesktopDetail: {
+    borderBottomColor: clayColors.rule,
+    borderBottomWidth: 1,
+    borderTopLeftRadius: clayRadii.card,
+    borderTopRightRadius: clayRadii.card,
+    marginBottom: 0,
   },
-  carouselSlide: {
-    borderRadius: clayRadii.media,
+  carouselArrow: {
+    alignItems: 'center',
+    // Neutral scrim so the white arrow reads on any photo.
+    backgroundColor: 'rgba(20, 20, 20, 0.6)',
+    borderRadius: 18,
+    height: 36,
+    justifyContent: 'center',
+    marginTop: -18,
+    position: 'absolute',
+    top: '50%',
+    width: 36,
+  },
+  carouselArrowHover: {
+    backgroundColor: 'rgba(20, 20, 20, 0.8)',
+  },
+  carouselArrowLeft: {
+    left: claySpacing.sm,
+  },
+  carouselArrowRight: {
+    right: claySpacing.sm,
+  },
+  clip: {
     overflow: 'hidden',
   },
   content: {
-    lineHeight: 22,
-    paddingBottom: 12,
+    paddingBottom: claySpacing.md,
     paddingHorizontal: feedSpacing.cardPadding,
+  },
+  // About 75 characters of post text per line, however wide the block is.
+  contentDesktop: {
+    maxWidth: 560 + feedSpacing.cardPadding * 2,
   },
   displayName: {
     fontSize: 15,
     lineHeight: 20,
   },
+  // Pager: a small dark pill on the picture, so it reads on any photo.
+  dot: {
+    backgroundColor: clayColors.onPrimary,
+    borderRadius: 3,
+    height: 6,
+    opacity: 0.55,
+    width: 6,
+  },
+  dotActive: {
+    opacity: 1,
+    width: 16,
+  },
+  dots: {
+    alignItems: 'center',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(20, 20, 20, 0.45)',
+    borderRadius: clayRadii.pill,
+    bottom: claySpacing.md,
+    flexDirection: 'row',
+    gap: claySpacing.xs,
+    paddingHorizontal: claySpacing.sm,
+    paddingVertical: claySpacing.sm - 1,
+    position: 'absolute',
+  },
   header: {
     alignItems: 'center',
     flexDirection: 'row',
-    paddingBottom: 10,
+    paddingBottom: claySpacing.md,
     paddingLeft: feedSpacing.cardPadding,
-    paddingRight: 4,
-    paddingTop: 12,
+    // The menu's glyph, not its 44px target, lines up with the margin.
+    paddingRight: claySpacing.sm,
+    paddingTop: claySpacing.md,
   },
   headerMeta: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 6,
+    gap: claySpacing.xs + 2,
   },
   headerText: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: claySpacing.md,
   },
-  hidden: {
-    opacity: 0,
-    position: 'absolute',
+  // Opens upward from the like button, inside the card.
+  hoverReactions: {
+    bottom: clayDimensions.minTouchTarget + claySpacing.xs,
+    left: claySpacing.sm,
+  },
+  linkHover: {
+    textDecorationLine: 'underline',
   },
   mediaContainer: {
-    paddingBottom: 4,
+    paddingBottom: claySpacing.xs,
+  },
+  mediaContainerDesktop: {
     paddingHorizontal: feedSpacing.cardPadding,
   },
-  mediaPlaceholder: {
+  mediaWell: {
     backgroundColor: clayColors.surfaceWell,
-    borderRadius: clayRadii.media,
-    height: MEDIA_HEIGHT,
-    width: '100%',
-  },
-  mediaSingle: {
-    borderRadius: clayRadii.media,
-    overflow: 'hidden',
-  },
-  mediaSingleImage: {
-    borderRadius: clayRadii.media,
-    height: MEDIA_HEIGHT,
-    width: '100%',
   },
   metaText: {
     flexShrink: 1,
   },
+  metaTime: {
+    ...tabularNums,
+  },
   moreButton: {
     alignItems: 'center',
+    borderRadius: clayRadii.control,
     justifyContent: 'center',
     minHeight: clayDimensions.minTouchTarget,
     minWidth: clayDimensions.minTouchTarget,
   },
+  // As wide as the name, so the empty rest of the row is not a link.
+  nameLink: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+  },
+  reactionEmoji: {
+    fontSize: 22,
+    lineHeight: 24,
+  },
+  repostBanner: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: claySpacing.sm - 2,
+    minHeight: 32,
+    paddingHorizontal: feedSpacing.cardPadding,
+    paddingTop: claySpacing.md,
+  },
+  repostBannerText: {
+    color: clayColors.textSecondary,
+    flexShrink: 1,
+  },
   shareButton: {
     justifyContent: 'flex-end',
     marginLeft: 'auto',
-    minWidth: clayDimensions.minTouchTarget,
   },
-  slideGap: {
-    width: SLIDE_GAP,
+  // The dot before it already carries a space: keep both sides of the dot even.
+  timeLink: {
+    marginLeft: -3,
   },
-});
+  unavailable: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: claySpacing.sm,
+    padding: feedSpacing.cardPadding,
+  },
+  unavailableText: {
+    color: clayColors.caption,
+  },
+  // Media ground: black in both themes.
+  videoStage: {
+    backgroundColor: '#000000',
+    overflow: 'hidden',
+  },
+}));

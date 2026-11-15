@@ -1,17 +1,6 @@
-import React from 'react';
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ClaySurface } from '../../../components/ui/ClaySurface';
-import { ClayText } from '../../../components/ui/ClayText';
-import { ClayIcon } from '../../../components/icons/ClayIcon';
-import { clayColors } from '../../../theme/colors';
-import { clayRadii, clayDimensions } from '../../../theme/spacing';
+import type { ClayIconName } from '../../../components/icons/ClayIcon';
 import type { Post } from '../../feed/types';
+import { PostSheet, SheetOption } from './PostSheet';
 
 export type PostOptionsModalProps = {
   isAuthor: boolean;
@@ -32,24 +21,16 @@ export type PostOptionsModalProps = {
 };
 
 type OptionItem = {
-  color?: string;
   description: string;
-  icon:
-    | 'PencilSimple'
-    | 'GlobeSimple'
-    | 'Trash'
-    | 'ShareNetwork'
-    | 'BookmarkSimple'
-    | 'EyeSlash'
-    | 'Flag'
-    | 'SpeakerHigh'
-    | 'SpeakerSlash';
+  icon: ClayIconName;
+  iconActive?: boolean;
   isDestructive?: boolean;
   key: string;
   label: string;
-  onPress: () => void;
+  onPress?: () => void;
 };
 
+/** The "more" menu of a post: manage it (its author) or act on it (everyone else). */
 export function PostOptionsModal({
   isAuthor,
   isAuthorMuted = false,
@@ -65,232 +46,95 @@ export function PostOptionsModal({
   onToggleMute,
   visible,
 }: PostOptionsModalProps) {
-  const insets = useSafeAreaInsets();
-  const authorOptions: OptionItem[] = [
-    {
-      description: 'Chỉnh sửa nội dung văn bản bài viết',
-      icon: 'PencilSimple',
-      key: 'edit',
-      label: 'Chỉnh sửa bài viết',
-      onPress: () => {
-        onClose();
-        onEdit?.();
-      },
-    },
-    {
-      description: 'Điều chỉnh ai có thể nhìn thấy bài viết này',
-      icon: 'GlobeSimple',
-      key: 'privacy',
-      label: 'Thay đổi quyền riêng tư',
-      onPress: () => {
-        onClose();
-        onChangePrivacy?.();
-      },
-    },
-    {
-      color: clayColors.error,
-      description: 'Gỡ bài viết này vĩnh viễn khỏi trang cá nhân',
-      icon: 'Trash',
-      isDestructive: true,
-      key: 'delete',
-      label: 'Xoá bài viết',
-      onPress: () => {
-        onClose();
-        onDelete?.();
-      },
-    },
-  ];
-
-  const viewerOptions: OptionItem[] = [
-    {
-      description: 'Chia sẻ tới bạn bè hoặc ứng dụng khác',
-      icon: 'ShareNetwork',
-      key: 'share',
-      label: 'Chia sẻ bài viết',
-      onPress: () => {
-        onClose();
-        onShare?.();
-      },
-    },
-    {
-      description: isSaved ? 'Gỡ khỏi danh sách bài viết đã lưu' : 'Lưu lại để xem sau bất kỳ lúc nào',
-      icon: 'BookmarkSimple',
-      key: 'save',
-      label: isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết',
-      onPress: () => {
-        onClose();
-        onSave?.();
-      },
-    },
-    {
-      description: 'Ẩn bớt các bài viết tương tự khỏi bảng tin',
-      icon: 'EyeSlash',
-      key: 'hide',
-      label: 'Ẩn bài viết',
-      onPress: () => {
-        onClose();
-        onHide?.();
-      },
-    },
-    {
-      description: isAuthorMuted
-        ? 'Bài viết và tin của người này hiện lại trên bảng tin'
-        : 'Không thấy bài viết và tin của người này trên bảng tin. Họ sẽ không được báo',
-      icon: isAuthorMuted ? 'SpeakerHigh' : 'SpeakerSlash',
-      key: 'mute',
-      label: isAuthorMuted ? 'Bỏ tắt tiếng' : 'Tắt tiếng',
-      onPress: () => {
-        onClose();
-        onToggleMute?.();
-      },
-    },
-    {
-      color: clayColors.error,
-      description: 'Báo cáo nội dung vi phạm tiêu chuẩn cộng đồng',
-      icon: 'Flag',
-      isDestructive: true,
-      key: 'report',
-      label: 'Báo cáo bài viết',
-      onPress: () => {
-        onClose();
-        onReport?.();
-      },
-    },
-  ];
-
-  const options = isAuthor ? authorOptions : viewerOptions;
+  const options: OptionItem[] = isAuthor
+    ? [
+        {
+          description: 'Chỉnh sửa nội dung văn bản bài viết',
+          icon: 'PencilSimple',
+          key: 'edit',
+          label: 'Chỉnh sửa bài viết',
+          onPress: onEdit,
+        },
+        {
+          description: 'Điều chỉnh ai có thể nhìn thấy bài viết này',
+          icon: 'GlobeSimple',
+          key: 'privacy',
+          label: 'Thay đổi quyền riêng tư',
+          onPress: onChangePrivacy,
+        },
+        {
+          description: 'Gỡ bài viết này vĩnh viễn khỏi trang cá nhân',
+          icon: 'Trash',
+          isDestructive: true,
+          key: 'delete',
+          label: 'Xoá bài viết',
+          onPress: onDelete,
+        },
+      ]
+    : [
+        {
+          description: 'Chia sẻ tới bạn bè hoặc ứng dụng khác',
+          icon: 'ShareNetwork',
+          key: 'share',
+          label: 'Chia sẻ bài viết',
+          onPress: onShare,
+        },
+        {
+          description: isSaved ? 'Gỡ khỏi danh sách bài viết đã lưu' : 'Lưu lại để xem sau bất kỳ lúc nào',
+          icon: 'BookmarkSimple',
+          iconActive: isSaved,
+          key: 'save',
+          label: isSaved ? 'Bỏ lưu bài viết' : 'Lưu bài viết',
+          onPress: onSave,
+        },
+        {
+          description: 'Ẩn bớt các bài viết tương tự khỏi bảng tin',
+          icon: 'EyeSlash',
+          key: 'hide',
+          label: 'Ẩn bài viết',
+          onPress: onHide,
+        },
+        {
+          description: isAuthorMuted
+            ? 'Bài viết và tin của người này hiện lại trên bảng tin'
+            : 'Không thấy bài viết và tin của người này trên bảng tin. Họ sẽ không được báo',
+          icon: isAuthorMuted ? 'SpeakerHigh' : 'SpeakerSlash',
+          key: 'mute',
+          label: isAuthorMuted ? 'Bỏ tắt tiếng' : 'Tắt tiếng',
+          onPress: onToggleMute,
+        },
+        {
+          description: 'Báo cáo nội dung vi phạm tiêu chuẩn cộng đồng',
+          icon: 'Flag',
+          isDestructive: true,
+          key: 'report',
+          label: 'Báo cáo bài viết',
+          onPress: onReport,
+        },
+      ];
 
   return (
-    <Modal
-      animationType="fade"
-      onRequestClose={onClose}
-      transparent
+    <PostSheet
+      closeLabel="Đóng tuỳ chọn bài viết"
+      onClose={onClose}
+      sheetLabel="Menu tuỳ chọn bài viết"
+      title={isAuthor ? 'Quản lý bài viết của bạn' : 'Tuỳ chọn bài viết'}
       visible={visible}
     >
-      <Pressable
-        accessibilityLabel="Đóng tuỳ chọn bài viết"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={styles.overlay}
-      >
-        <Pressable
-          accessibilityLabel="Menu tuỳ chọn bài viết"
+      {options.map((item) => (
+        <SheetOption
+          description={item.description}
+          destructive={item.isDestructive}
+          icon={item.icon}
+          iconActive={item.iconActive}
+          key={item.key}
+          label={item.label}
           onPress={() => {
-            // Prevent close when tapping inside sheet
+            onClose();
+            item.onPress?.();
           }}
-          style={styles.sheetWrap}
-        >
-          <ClaySurface variant="modal" style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-            {/* Handle bar */}
-            <View style={styles.handleWrap}>
-              <View style={styles.handle} />
-            </View>
-
-            {/* Title */}
-            <View style={styles.header}>
-              <ClayText variant="heading" style={styles.headerTitle}>
-                {isAuthor ? 'Quản lý bài viết của bạn' : 'Tuỳ chọn bài viết'}
-              </ClayText>
-            </View>
-
-            {/* List options */}
-            <View style={styles.list}>
-              {options.map((item) => {
-                const iconColor = item.color ?? (item.isDestructive ? clayColors.error : clayColors.text);
-                const textColor = item.isDestructive ? clayColors.error : clayColors.text;
-
-                return (
-                  <Pressable
-                    accessibilityLabel={item.label}
-                    accessibilityRole="button"
-                    key={item.key}
-                    onPress={item.onPress}
-                    style={({ pressed }) => [styles.optionRow, pressed && styles.optionRowPressed]}
-                  >
-                    <View style={styles.iconWrap}>
-                      <ClayIcon color={iconColor} name={item.icon} size={20} weight="regular" />
-                    </View>
-
-                    <View style={styles.optionContent}>
-                      <ClayText
-                        variant="body"
-                        style={[styles.optionLabel, { color: textColor }]}
-                      >
-                        {item.label}
-                      </ClayText>
-                      <ClayText variant="caption" style={styles.optionDescription}>
-                        {item.description}
-                      </ClayText>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </ClaySurface>
-        </Pressable>
-      </Pressable>
-    </Modal>
+        />
+      ))}
+    </PostSheet>
   );
 }
-
-const styles = StyleSheet.create({
-  handle: {
-    backgroundColor: clayColors.control,
-    borderRadius: clayRadii.pill,
-    height: 4,
-    width: 36,
-  },
-  handleWrap: {
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  header: {
-    marginBottom: 8,
-    paddingHorizontal: clayDimensions.gutter,
-  },
-  headerTitle: {
-    color: clayColors.text,
-  },
-  iconWrap: {
-    alignItems: 'center',
-    marginRight: 16,
-    width: 24,
-  },
-  list: {
-    paddingBottom: 8,
-  },
-  optionContent: {
-    flex: 1,
-  },
-  optionDescription: {
-    color: clayColors.caption,
-    marginTop: 2,
-  },
-  optionLabel: {
-    fontSize: 15,
-  },
-  optionRowPressed: {
-    backgroundColor: clayColors.surfaceWell,
-  },
-  optionRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    minHeight: 56,
-    paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: 8,
-  },
-  overlay: {
-    backgroundColor: 'rgba(20, 12, 16, 0.4)',
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderTopLeftRadius: clayRadii.modal,
-    borderTopRightRadius: clayRadii.modal,
-  },
-  sheetWrap: {
-    width: '100%',
-  },
-});

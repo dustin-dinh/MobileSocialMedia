@@ -1,7 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -10,21 +8,29 @@ import {
   StyleSheet,
   TextInput,
   View,
+  type TextStyle,
 } from 'react-native';
+import { Image } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { ConfirmModal } from '../../../components/common/ConfirmModal';
 import { showToast, ToastHost } from '../../../components/common/toast';
-import { ClaySurface } from '../../../components/ui/ClaySurface';
-import { ClayText } from '../../../components/ui/ClayText';
+import { UserAvatar } from '../../../components/common/UserAvatar';
 import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayButton } from '../../../components/ui/ClayButton';
-import { clayColors } from '../../../theme/colors';
-import { clayRadii, clayDimensions } from '../../../theme/spacing';
-import { fontFamilies } from '../../../theme/typography';
-import { postService } from '../services/postService';
-import { feedEvents } from '../../feed/feedEvents';
+import { ClaySurface } from '../../../components/ui/ClaySurface';
+import { ClayText } from '../../../components/ui/ClayText';
 import { ApiError } from '../../../services/apiError';
-import { PostPrivacyModal, PrivacyPill } from './PostPrivacyModal';
+import { clayColors } from '../../../theme/colors';
+import { isHovered, useLayout } from '../../../theme/layout';
+import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
+import { fontFamilies, tabularNums } from '../../../theme/typography';
+import { feedEvents } from '../../feed/feedEvents';
 import type { Post, PostPrivacy } from '../../feed/types';
+import { postService } from '../services/postService';
+import { PostPrivacyModal, PrivacyPill } from './PostPrivacyModal';
+import { SheetEntrance, SheetHandle } from './PostSheet';
+import { themed } from '../../../theme/themed';
 
 export type EditPostModalProps = {
   onClose: () => void;
@@ -47,6 +53,9 @@ export function EditPostModal({
   const [isPrivacyModalOpen, setIsPrivacyModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isDiscardVisible, setIsDiscardVisible] = useState(false);
+  // Desktop web: a centred dialog instead of a bottom sheet.
+  const { dialogOverlay, dialogSheet } = useLayout();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (visible) {
@@ -63,7 +72,7 @@ export function EditPostModal({
   const charCountColor = isOverLimit
     ? clayColors.error
     : charCount >= CHAR_WARNING_THRESHOLD
-      ? clayColors.saved
+      ? clayColors.text
       : clayColors.caption;
 
   const handleSave = async () => {
@@ -106,16 +115,11 @@ export function EditPostModal({
     }
   };
 
-  const authorInitials = (post.author.displayName ?? post.author.username)
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
+  const displayName = post.author.displayName ?? post.author.username;
 
   return (
     <Modal
-      animationType="slide"
+      animationType="fade"
       onRequestClose={isSaving ? undefined : handleCancel}
       transparent
       visible={visible}
@@ -129,141 +133,124 @@ export function EditPostModal({
           accessibilityRole="button"
           disabled={isSaving}
           onPress={handleCancel}
-          style={styles.overlay}
+          style={[styles.overlay, dialogOverlay]}
         >
-          <Pressable
-            accessibilityLabel="Giao diện chỉnh sửa bài viết"
-            onPress={() => {
-              // Prevent close
-            }}
-            style={styles.sheetWrap}
+          <SheetEntrance
+            isDialog={Boolean(dialogSheet)}
+            style={[styles.sheetWrap, dialogSheet && styles.sheetWrapDialog]}
           >
-            <ClaySurface variant="modal" style={styles.sheet}>
-              {/* Header */}
-              <View style={styles.header}>
-                <Pressable
-                  accessibilityLabel="Huỷ chỉnh sửa"
-                  accessibilityRole="button"
-                  disabled={isSaving}
-                  hitSlop={8}
-                  onPress={handleCancel}
-                  style={styles.headerBtn}
-                >
-                  <ClayIcon
-                    color={clayColors.caption}
-                    name="X"
-                    size={20}
-                    weight="bold"
-                  />
-                </Pressable>
-
-                <ClayText variant="heading" style={styles.headerTitle}>
-                  Chỉnh sửa bài viết
-                </ClayText>
-
-                <Pressable
-                  accessibilityLabel="Lưu thay đổi bài viết"
-                  accessibilityRole="button"
-                  disabled={!canSave}
-                  hitSlop={8}
-                  onPress={handleSave}
-                  style={[styles.saveBtn, !canSave && styles.saveBtnDisabled]}
-                >
-                  {isSaving ? (
-                    <ActivityIndicator color={clayColors.onPrimary} size="small" />
-                  ) : (
-                    <ClayText
-                      variant="button"
-                      style={[
-                        styles.saveBtnText,
-                        !canSave && styles.saveBtnTextDisabled,
-                      ]}
-                    >
-                      Lưu
-                    </ClayText>
-                  )}
-                </Pressable>
-              </View>
-
-              <ScrollView
-                bounces={false}
-                contentContainerStyle={styles.scrollContent}
-                keyboardShouldPersistTaps="handled"
+            {/* A Pressable only so that taps inside do not reach the scrim. */}
+            <Pressable
+              accessibilityLabel="Giao diện chỉnh sửa bài viết"
+              onPress={() => undefined}
+              style={styles.sheetPressable}
+            >
+              <ClaySurface
+                variant={dialogSheet ? 'dialog' : 'modal'}
+                style={[styles.sheet, dialogSheet && styles.sheetDialog]}
               >
-                {/* Author row & Privacy Selector */}
-                <View style={styles.authorRow}>
-                  <View style={styles.avatarWrap}>
-                    {post.author.avatarUrl ? (
-                      <Image
-                        source={{ uri: post.author.avatarUrl }}
-                        style={styles.avatar}
-                      />
-                    ) : (
-                      <View style={styles.avatarFallback}>
-                        <ClayText variant="caption" style={styles.avatarInitials}>
-                          {authorInitials}
-                        </ClayText>
-                      </View>
-                    )}
-                  </View>
+                {dialogSheet ? null : <SheetHandle />}
 
-                  <View style={styles.authorMeta}>
-                    <ClayText variant="heading" style={styles.authorName}>
-                      {post.author.displayName ?? post.author.username}
-                    </ClayText>
-                    <View style={styles.privacyWrap}>
-                      <PrivacyPill
-                        onPress={() => setIsPrivacyModalOpen(true)}
-                        privacy={privacy}
-                      />
-                    </View>
-                  </View>
+                {/* Close on the left, the title, the one primary action on the right. */}
+                <View style={styles.header}>
+                  <Pressable
+                    accessibilityLabel="Huỷ chỉnh sửa"
+                    accessibilityRole="button"
+                    disabled={isSaving}
+                    onPress={handleCancel}
+                    style={(state) => [
+                      styles.headerBtn,
+                      (state.pressed || isHovered(state)) && styles.headerBtnPressed,
+                    ]}
+                  >
+                    <ClayIcon color={clayColors.text} name="X" size={20} />
+                  </Pressable>
+
+                  <ClayText level={2} numberOfLines={1} style={styles.headerTitle} variant="heading">
+                    Chỉnh sửa bài viết
+                  </ClayText>
+
+                  <ClayButton
+                    accessibilityLabel="Lưu thay đổi bài viết"
+                    disabled={!canSave}
+                    isLoading={isSaving}
+                    label="Lưu"
+                    onPress={handleSave}
+                    size="sm"
+                  />
                 </View>
 
-                {/* Content Input */}
-                <View style={styles.inputContainer}>
+                <ScrollView
+                  bounces={false}
+                  contentContainerStyle={[
+                    styles.scrollContent,
+                    { paddingBottom: Math.max(insets.bottom, claySpacing.base) },
+                  ]}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {/* Who is posting, and to whom. */}
+                  <View style={styles.authorRow}>
+                    <UserAvatar avatarUrl={post.author.avatarUrl} name={displayName} size={40} />
+                    <View style={styles.authorMeta}>
+                      <ClayText numberOfLines={1} style={styles.authorName} variant="heading">
+                        {displayName}
+                      </ClayText>
+                      <View style={styles.privacyWrap}>
+                        <PrivacyPill onPress={() => setIsPrivacyModalOpen(true)} privacy={privacy} />
+                      </View>
+                    </View>
+                  </View>
+
+                  {/* The writing area, as in the new-post form: the page itself, no box. */}
                   <TextInput
+                    accessibilityLabel="Nội dung bài viết"
                     multiline
                     onChangeText={setContent}
                     placeholder="Bạn đang nghĩ gì?"
                     placeholderTextColor={clayColors.caption}
-                    style={styles.input}
+                    style={[styles.input, webNoFocusBox]}
+                    textAlignVertical="top"
                     value={content}
                   />
-                </View>
 
-                {/* Character Count */}
-                <View style={styles.charCountRow}>
                   <ClayText
-                    variant="caption"
-                    style={[styles.charCountText, { color: charCountColor }]}
+                    accessibilityLabel={`${charCount} trên ${MAX_CONTENT_LENGTH} ký tự`}
+                    style={[styles.charCount, { color: charCountColor }]}
+                    variant="meta"
                   >
                     {charCount}/{MAX_CONTENT_LENGTH}
                   </ClayText>
-                </View>
 
-                {/* Existing Media Display */}
-                {post.media.length > 0 && (
-                  <View style={styles.mediaSection}>
-                    <ClayText variant="caption" style={styles.mediaSectionTitle}>
-                      Hình ảnh đã đăng (không thể thay đổi)
-                    </ClayText>
-                    <ScrollView
-                      horizontal
-                      showsHorizontalScrollIndicator={false}
-                      style={styles.mediaScroll}
-                    >
-                      {post.media.map((item) => (
-                        <View key={item.id} style={styles.mediaThumbWrap}>
-                          <Image source={{ uri: item.url }} style={styles.mediaThumb} />
-                        </View>
-                      ))}
-                    </ScrollView>
-                  </View>
-                )}
-              </ScrollView>
-            </ClaySurface>
-          </Pressable>
+                  {/* What is already attached: shown, not editable. */}
+                  {post.media.length > 0 ? (
+                    <View style={styles.mediaSection}>
+                      <ClayText style={styles.mediaNote} variant="meta">
+                        Hình ảnh đã đăng (không thể thay đổi)
+                      </ClayText>
+                      <ScrollView
+                        contentContainerStyle={styles.mediaRow}
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                      >
+                        {post.media.map((item) => (
+                          <Image
+                            cachePolicy="memory-disk"
+                            contentFit="cover"
+                            key={item.id}
+                            source={{
+                              cacheKey: `post-media-${item.id}`,
+                              uri: item.type === 'VIDEO' ? (item.thumbnailUrl ?? item.url) : item.url,
+                            }}
+                            style={styles.mediaThumb}
+                          />
+                        ))}
+                      </ScrollView>
+                    </View>
+                  ) : null}
+                </ScrollView>
+              </ClaySurface>
+            </Pressable>
+          </SheetEntrance>
         </Pressable>
       </KeyboardAvoidingView>
 
@@ -294,148 +281,118 @@ export function EditPostModal({
   );
 }
 
-const styles = StyleSheet.create({
+const THUMB_SIZE = 72;
+
+// Web only: the browser draws its focus box with `outline-style: auto` whatever the width,
+// and React Native's style types have no `none`. The caret already marks focus here.
+const webNoFocusBox = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null;
+
+const styles = themed(() => StyleSheet.create({
   authorMeta: {
     flex: 1,
   },
   authorName: {
-    color: clayColors.text,
     fontSize: 15,
     lineHeight: 20,
   },
   authorRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    marginBottom: 16,
+    gap: claySpacing.md,
   },
-  avatar: {
-    borderRadius: clayRadii.avatar,
-    height: 40,
-    width: 40,
-  },
-  avatarFallback: {
-    alignItems: 'center',
-    backgroundColor: clayColors.primarySoft,
-    borderRadius: clayRadii.avatar,
-    height: 40,
-    justifyContent: 'center',
-    width: 40,
-  },
-  avatarInitials: {
-    color: clayColors.primaryInk,
-    fontSize: 14,
-  },
-  avatarWrap: {
-    marginRight: 12,
-  },
-  charCountRow: {
-    alignItems: 'flex-end',
-    marginBottom: 12,
-  },
-  charCountText: {
-    fontSize: 12,
-    fontVariant: ['tabular-nums'],
+  charCount: {
+    ...tabularNums,
+    alignSelf: 'flex-end',
   },
   header: {
     alignItems: 'center',
     borderBottomColor: clayColors.rule,
     borderBottomWidth: 1,
     flexDirection: 'row',
-    gap: 8,
-    paddingHorizontal: 4,
-    paddingRight: 16,
-    paddingVertical: 8,
+    gap: claySpacing.xs,
+    paddingBottom: claySpacing.sm,
+    // The close glyph, not its touch area, lines up with the page margin.
+    paddingLeft: claySpacing.xs,
+    paddingRight: clayDimensions.gutter,
   },
   headerBtn: {
     alignItems: 'center',
+    borderRadius: clayRadii.control,
     height: clayDimensions.minTouchTarget,
     justifyContent: 'center',
     width: clayDimensions.minTouchTarget,
   },
+  headerBtnPressed: {
+    backgroundColor: clayColors.surfaceWell,
+  },
   headerTitle: {
-    color: clayColors.text,
     flex: 1,
   },
   input: {
     color: clayColors.text,
     fontFamily: fontFamilies.regular,
-    fontSize: 16,
-    lineHeight: 22,
-    minHeight: 120,
+    fontSize: 17,
+    lineHeight: 26,
+    marginTop: claySpacing.md,
+    minHeight: 130,
+    // The caret marks focus in this borderless writing area; no web focus box.
+    outlineWidth: 0,
     padding: 0,
-    textAlignVertical: 'top',
-  },
-  inputContainer: {
-    backgroundColor: clayColors.surface,
-    borderColor: clayColors.control,
-    borderRadius: clayRadii.control,
-    borderWidth: 1,
-    marginBottom: 6,
-    minHeight: 140,
-    padding: 12,
   },
   keyboardWrap: {
     flex: 1,
   },
-  mediaScroll: {
-    flexDirection: 'row',
+  mediaNote: {
+    marginBottom: claySpacing.sm,
+  },
+  mediaRow: {
+    gap: claySpacing.sm,
   },
   mediaSection: {
-    marginTop: 8,
-  },
-  mediaSectionTitle: {
-    color: clayColors.caption,
-    marginBottom: 8,
+    borderTopColor: clayColors.rule,
+    borderTopWidth: 1,
+    marginTop: claySpacing.md,
+    paddingTop: claySpacing.md,
   },
   mediaThumb: {
-    height: '100%',
-    width: '100%',
-  },
-  mediaThumbWrap: {
-    borderRadius: clayRadii.control,
-    height: 72,
-    marginRight: 10,
-    overflow: 'hidden',
-    width: 72,
+    backgroundColor: clayColors.surfaceWell,
+    borderRadius: clayRadii.small,
+    height: THUMB_SIZE,
+    width: THUMB_SIZE,
   },
   overlay: {
-    backgroundColor: 'rgba(20, 12, 16, 0.4)',
+    backgroundColor: clayColors.scrim,
     flex: 1,
     justifyContent: 'flex-end',
   },
   privacyWrap: {
     alignItems: 'flex-start',
-    marginTop: 4,
-  },
-  saveBtn: {
-    alignItems: 'center',
-    backgroundColor: clayColors.primary,
-    borderRadius: clayRadii.control,
-    height: 36,
-    justifyContent: 'center',
-    minWidth: 64,
-    paddingHorizontal: 14,
-  },
-  saveBtnDisabled: {
-    backgroundColor: clayColors.surfaceWell,
-  },
-  saveBtnText: {
-    color: clayColors.onPrimary,
-  },
-  saveBtnTextDisabled: {
-    color: clayColors.caption,
+    marginTop: claySpacing.xs,
   },
   scrollContent: {
-    padding: 16,
+    padding: clayDimensions.gutter,
   },
   sheet: {
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderTopLeftRadius: clayRadii.modal,
-    borderTopRightRadius: clayRadii.modal,
-    maxHeight: '85%',
+    borderBottomWidth: 0,
+    maxHeight: '100%',
   },
+  sheetDialog: {
+    borderBottomWidth: 1,
+    paddingTop: claySpacing.sm,
+  },
+  // No hand cursor over the sheet (web): only its controls are buttons.
+  sheetPressable: {
+    cursor: 'auto',
+    maxHeight: '100%',
+  },
+  // A sheet stops short of the top of the screen; its body scrolls beyond that.
   sheetWrap: {
+    maxHeight: '88%',
     width: '100%',
   },
-});
+  // The dialog is as tall as its content, up to the window (then its body scrolls).
+  sheetWrapDialog: {
+    maxHeight: '100%',
+    maxWidth: 480,
+  },
+}));

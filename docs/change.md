@@ -1920,3 +1920,319 @@ Owner-approved reduced plan (DEC-026), parts 1 and 2 built by five parallel agen
 ### Files
 
 - `apps/api/**` (auth, messages, posts, reels, stories, search, storage, notifications, admin, reports, comments, users, mail, scripts, prisma), `apps/mobile/**` (auth, messages, feed, post, profile, settings, notifications, onboarding, search, reel, stories, navigation, tests, app.json), `docker-compose.yml`, `docs/handover/`, `docs/api-contract.md`, `docs/deploy.md`, `docs/moderation/MODERATION_PLAN.md`, `docs/legal/README.md`, `README.md`, `apps/api/README.md`, `docs/decisions.md`, `docs/change.md`
+
+## 2026-11-10 - Desktop web layout (branch feat/web-layout)
+
+Owner asked for "a real web interface, not the mobile interface placed on the web", with Instagram web as the structural reference and the impeccable skill. Same codebase and components; every desktop branch sits behind `useLayout()` (web build and window >= 768px), so Android, iOS and the phone-width web build keep their layout. Decision: DEC-030.
+
+### Changes
+
+- Shell: side navigation (labels from 1264px, icon rail below) replaces the bottom tabs on desktop; unread counts on Tin nhắn and Thông báo; "Đăng bài" opens a compose dialog; global web styles (focus ring, selection, scrollbar); browser tab titles; favicon and web manifest fields in `app.json`.
+- Feed: 630px column with a right column from 1160px (account, suggestions, trending, legal links); posts as bordered blocks; carousel arrows; reactions on hover; post detail with the comment composer in the column; sheets become centred dialogs.
+- Messages: inbox and conversation side by side (`ConversationList`, `ChatPane`, `MessagesView`); Enter sends, Shift+Enter breaks the line. Notifications: one column.
+- Profile: wide page with the avatar at the left and actions beside the name. Settings: menu beside a content pane (`SettingsLayout`). Search, legal, report: column layouts.
+- Reels and stories: centred 9:16 card with controls beside it; arrow keys, wheel and Space; story viewer with previous/next buttons and Escape.
+- Auth: login and register with a product panel beside the form on desktop; the intro slides are skipped on desktop; consent is now also enforced when the form is submitted with Enter (was a real bug on the web).
+- Shared: `ScreenHeader` `level`, `UserListScreen` `headingLevel`; dialogs no longer show a hand cursor everywhere; `ClayText` applies `textAlignVertical` on Android only (on the web it pushed nested text below the baseline).
+- Linking: web addresses of screens without a configured path no longer carry their params in the query, so the reset code and the 2FA challenge token stay out of the address bar and browser history (`stripUnlinkedQuery`, test `webLinking.test.ts`); `initialRouteName: 'Tabs'` so a page opened by its address has a working Back; `FollowList` path `u/:userId/:type`.
+- Applies to phones as well (same look): comment actions are buttons instead of pressable text; accessibility labels on the comment and edit-post inputs; the reel and story video fill their box; a pushed Chat route remounts when its conversation changes.
+
+### Checks
+
+- Mobile `tsc --noEmit` clean; jest 115 passed, 39 skipped.
+- Screenshots of home, reels, search, messages, notifications, own and other profile, post, settings, change password, legal and saved at 1440x900, 1024x768, 768x1024 and 390x844; the agents also ran 1280x800 and mouse/keyboard flows (hover, wheel, Tab, Enter, Escape) through CDP. Phone-width before/after screenshots match.
+
+### Platforms run
+
+- **Web build only, Chromium headless, mock data.** Android: not run. iPhone: not run. Safari, Firefox and touch input: not run.
+
+### Known gaps
+
+- The Chat route has no web path (a reload falls back to the inbox; needs the peer to be loadable from the conversation id).
+- The mock data's profile posts have no author (empty name on other profiles); was already so before this change.
+- Sample reels and the like list have no data in mock mode; the hover reactions and wheel handling were checked in Chromium only.
+
+### Files
+
+- New: `apps/mobile/src/theme/layout.ts`, `src/theme/webGlobalStyles.ts`, `src/navigation/routeStore.ts`, `src/navigation/desktop/` (Sidebar, DesktopShell, desktopEvents), `src/features/post/components/ComposeDialog.tsx`, `src/features/feed/components/HomeAside.tsx`, `src/features/messages/components/{ChatPane,ConversationList,MessagesView}.tsx`, `src/features/settings/components/`, `src/features/auth/components/{AuthLink,LoginShowcase}.tsx`, `assets/favicon.png`, `__tests__/webLinking.test.ts`.
+- Changed: `apps/mobile/app.json`, `src/App.tsx`, `src/navigation/*`, `src/components/{common,ui}/*`, and screens and components under `src/features/{auth,onboarding,feed,post,comment,messages,notifications,profile,settings,search,report,reel,stories}`; `docs/decisions.md`, `docs/change.md`.
+
+## 2026-11-14 - Design v2 ("Bloom"): frontend restyled, admin console rebuilt (branch feat/web-layout)
+
+Owner asked to rebuild the frontend with the UI/UX skill ("as beautiful as possible for each function, and sensible") and to rebuild the admin page ("intuitive, easy to use"). Decision: DEC-031. Built in parallel by seven agents over a shared token layer; the web-layout work of 2026-11-10 (DEC-030) stays.
+
+### Changes
+
+- Tokens (`src/theme`): new palette (cool neutral ground; rose `#E0245E` for actions and likes; indigo `#4F46E5` accent for links, hashtags, mentions; rose-to-violet gradient only through `BrandGradient`), softer radii (control 12, card 16, media 14, dialog 20), soft card shadow and deeper floating shadow, type scale 12/13/14/15/17/22/28 (`display` variant), motion tokens and `useReducedMotion` (`theme/motion.ts`), `app.json` web theme colours.
+- Shared components: `BrandGradient`, `PressableScale`, `Skeleton`, `EmptyState` (new); `ClayButton` (new `danger` variant, sm 36 with 44 hit area), `ClayInput` (label, helper, error, focus ring), `FolderTabs`, `ActionSheet`/`ConfirmModal` (scrim token, arrival motion), `UserAvatar` (initials fallback), `RichText` (accent hashtags and mentions), `toast`, `LoadError`, `ListFooter`, phone tab bar (distinct create action), desktop `Sidebar` ("Đăng bài" as the one solid action), `ScreenHeader` (desktop title aligned to the column).
+- Screens: auth and onboarding (gradient hero, split card on desktop, step bar, pasteable code boxes, 18+ explanation, success tone); feed and post card (edge-to-edge media on phones, real aspect ratios, carousel pager, like pop, feed skeleton), composer, comments (threaded replies); messages (grouped bubbles, image messages, calm safety warnings, request panel, growing composer, inbox unread count) and notifications (grouped by day, typed avatar marks); profile (gradient default cover, skeleton), settings (grouped blocks with tinted icon tiles, status headers, danger group), search, report dialog (confirmation step); reels and stories (gradient unseen ring, double-tap heart, reaction pop, shared end/empty/error states).
+- Behaviour change: after a report is sent, `onReported` runs when the confirmation is dismissed (it would otherwise unmount the dialog).
+- Admin console (`apps/api/src/modules/admin/admin.html`, rewritten, one self-contained file, no external resources): sign-in with the two-factor step (fixes the known defect that an admin with 2FA could not sign in), sections Tổng quan / Báo cáo / Người dùng / Nhật ký with hash routes, severity-ordered queue with a detail panel, plain-language actions with confirmations and undo where the API allows, audited identity reveal that still requires a reason, blurred child-safety and sensitive media, all data rendered as text (no `innerHTML`), CSP `connect-src 'self'`.
+- Backend: one additive field, `targetUser { id, username, displayName, avatarUrl } | null` on audit rows (`findAudit`), documented in `docs/api-contract.md`. No existing field, guard or audit write changed.
+- Tests: `moderation-smoke` now checks the new page by its section routes (it looked for old markup); `messageRuns` and `timeGroups` unit tests added under `apps/mobile/__tests__/`.
+
+### Checks
+
+- Mobile `tsc --noEmit` clean; jest 121 passed, 39 skipped. API `tsc --noEmit` clean.
+- Backend smoke suites on freshly seeded users: api 72, social 73, safety 77, reels 28, account-security 42, visibility 62, moderation 46 all passed; messaging-safety was not clean in this run (2 push checks need the fake push server, `EXPO_PUSH_URL`, which was not on).
+- Screenshots of home, reels, search, messages, notifications, profiles, post, settings, composer, saved at 1440x900, 1024x768 and 390x844 (the agents also ran 360, 768 and the auth flows); the admin console at 1440, 1024 and 768, with a scripted run of 55 checks against the live local API.
+
+### Platforms run
+
+- **Web build only, Chromium headless, mock data (admin: live local API).** Android: not run. iPhone: not run. Safari, Firefox, touch input, system text size and screen readers: not run. The 2FA step of the admin sign-in was tested against a stub of the auth endpoints, not the live ones.
+
+### Known gaps
+
+- Legal texts still carry placeholders (`[TÊN DOANH NGHIỆP]`, `[NGÀY HIỆU LỰC]`…) by design; the operating company fills them (docs/legal/README.md).
+- Audit log has paging only (no filters) and the report panel has no per-person history: the API has no endpoints for them.
+- Reaction rows show an emoji from the shared reactions list (data, not interface text).
+- The seven medium findings of the stopped security audit are still open (see the 2026-11-09 entry).
+
+### Files
+
+- `apps/mobile/src/theme/**`, `src/components/{ui,common,icons}/**`, `src/navigation/{ClayTabBar.tsx,desktop/**}`, screens and components under `src/features/**`, `app.json`, `__tests__/{messageRuns,timeGroups}.test.ts`.
+- `apps/api/src/modules/admin/{admin.html,admin.service.ts}`, `apps/api/scripts/moderation-smoke.cjs`, `docs/api-contract.md`, `docs/decisions.md`, `docs/change.md`.
+
+## 2026-11-14 - App renamed to Clover, four-petal flower mark (branch feat/web-layout)
+
+Owner asked to rename the app to Clover and to make a simple 3D avatar model of a four-petal flower. Decision: DEC-032.
+
+### Changes
+
+- Display name "Mobile Social" / "Mobile Social Network MVP" / "MobileSocialMedia" is now "Clover": `app.json` (`expo.name`, web `name`/`shortName`), the browser tab title suffix, intro, register and birth-date copy, accessibility labels, validation text, the home header, the sidebar and auth lockup, email subjects and bodies (`mail.service.ts`), push titles (`notifications.service.ts`, `stories.service.ts`), the admin console title and brand, READMEs and the current handover and deploy docs. The legal placeholder `[TÊN ỨNG DỤNG]` is kept for the operating company to confirm.
+- Not renamed on purpose (technical identifiers, changing them breaks links, data or store identity): `slug`, URL scheme `mobilesocial://`, `ios.bundleIdentifier` and `android.package` (`com.mobilesocial.app`), the database, bucket and container names, mock e-mail addresses, historical docs.
+- 3D mark: `apps/mobile/assets/brand/build_clover.py` builds one surface (four heart-shaped petals, each a pillow-shaped dome, with a gold bead in the middle) and writes `clover.glb` (3D model, 24k vertices, 1.4 MB, vertex colours from the brand gradient), and the face-on renders `clover-mark.png` (transparent), `clover-avatar.png` (on the pale rose tint), `icon.png` (1024, opaque), `adaptive-icon.png` (Android foreground), `splash-icon.png`, and `assets/favicon.png`.
+- App wiring: new `components/ui/CloverMark` replaces the "MS" tiles in the desktop sidebar, the auth lockup (white tile on the hero panel) and the phone home header; `app.json` gains `icon` and `android.adaptiveIcon` (background `#F7F2FA`).
+
+### Checks
+
+- Mobile `tsc --noEmit` clean, jest 121 passed, 39 skipped; API `tsc --noEmit` clean. `clover.glb` parsed back and its header, chunk lengths and accessor ranges verified; it was not opened in a 3D viewer.
+- Screenshots of home at 1440x900 and 390x844 with the new mark.
+
+### Platforms run
+
+- **Web build only, Chromium headless.** Android and iPhone: not run, so the app icon and the Android adaptive icon were not seen on a device or emulator. Safari and Firefox: not run.
+
+### Known gaps
+
+- No native splash image is configured: `expo-splash-screen` is not a dependency and none was added. `splash-icon.png` is ready for when it is.
+- `apps/mobile/scripts/qa/smoke.ps1` and `test-week3-device.ps1` still match the on-screen text "Mobile Social" and will stop matching.
+- The 3D model has no back face or thickness (it is a relief that stands on a plane); it suits viewing from the front and sides.
+- `UserAvatar` still shows initials for people without a photo; `clover-avatar.png` is not used for them (a flower for everyone would make all fallback avatars identical).
+
+### Files
+
+- `apps/mobile/assets/brand/{build_clover.py,clover.glb,clover-mark.png,clover-avatar.png,icon.png,adaptive-icon.png,splash-icon.png}`, `apps/mobile/assets/favicon.png`, `apps/mobile/app.json`, `apps/mobile/src/components/ui/{CloverMark.tsx,index.ts}`, `src/features/auth/components/AuthBrand.tsx`, `src/navigation/desktop/Sidebar.tsx`, `src/features/feed/screens/HomeScreen.tsx`, the files the rename touched (strings, tests, API mail and notification services, admin.html, READMEs, handover docs), `docs/decisions.md`, `docs/change.md`.
+
+## 2026-11-14 - Web build can sign in against the real backend (branch feat/web-layout)
+
+Found while switching the web build from mock data to the real local backend: signing in showed "Đã có lỗi xảy ra" although the API answered 201. Cause: the access token and the "intro seen" flag were stored with `expo-secure-store`, which has no web implementation, so saving the token threw after a successful login. The web build had only ever been run with mock data, which skips token storage.
+
+### Changes
+
+- New `src/services/secureKeyValue.ts`: Android and iOS keep `expo-secure-store` (Keychain / Keystore) as before; the web build uses `localStorage` of the site's origin and falls back to memory when the browser refuses storage.
+- `features/auth/services/authTokenStorage.ts` and `features/onboarding/introStorage.ts` use it (same keys, same API).
+
+### Checks
+
+- Mobile `tsc --noEmit` clean, jest 121 passed, 39 skipped (jest runs the native branch).
+- Web build on `:8081` against the local API: signed in as `gaptest_a`, the 18+ date gate, then the feed with real posts, trending hashtags and the notification count. Test data added through the public API: six posts, follows between the three test users, likes and comments; the test users got a birth date and onboarding in the local database. Removable with `node scripts/seed-test-users.cjs clean`.
+
+### Platforms run
+
+- **Web, Chromium headless.** Android and iPhone: not run (native storage is unchanged). Safari and Firefox: not run.
+
+### Known gaps
+
+- On the web the token sits in `localStorage`, readable by any script on the same origin: an XSS bug would expose sessions. Acceptable for this stage; a web release should move to an httpOnly cookie issued by the API (a backend change, not made here).
+- Reaction emoji and "gaptest_x" names in the feed come from test data and the shared reactions list.
+
+### Files
+
+- `apps/mobile/src/services/secureKeyValue.ts` (new), `apps/mobile/src/features/auth/services/authTokenStorage.ts`, `apps/mobile/src/features/onboarding/introStorage.ts`, `docs/change.md`.
+
+## 2026-11-14 - Web build can upload images (branch feat/web-layout)
+
+Owner reported that an image in a chat showed "Không gửi được. Chạm vào tin nhắn để thử lại." on the web build with the real backend. Cause: uploads put a React Native part object (`{ bytes(), name, type }`, read with `expo-file-system`) into `FormData`. That part type exists only in Expo's native `fetch`; a browser turns the object into the text "[object Object]", so the API received no file. It affected every upload on the web build: chat images, post images, avatar and cover.
+
+### Changes
+
+- `features/post/services/postService.ts`: new `appendUploadPart(form, field, uri, index, hint)`. On Android and iOS it appends the same part object as before; on the web it reads the picker's `blob:` URL into a real `Blob` with the file name and MIME type and appends that. `toUploadPart` is unchanged.
+- The four call sites use it: `messageService.send` (chat image), `postService.createPost` (post images), `profileService.updateProfile` (avatar and cover).
+
+### Checks
+
+- Mobile `tsc --noEmit` clean, jest 121 passed, 39 skipped (jest runs the native branch, so the web branch has no unit test).
+- Web build on `:8081` against the local API, Chromium headless: signed in as `gaptest_a`, opened a chat with `gaptest_b`, answered the picker with a generated PNG, the image was delivered ("Đã gửi") and the inbox row read "Bạn: Đã gửi một ảnh".
+
+### Platforms run
+
+- **Web, Chromium headless, chat image only.** Post images, avatar and cover use the same helper but were not run on the web. Android and iPhone: not run (native branch unchanged).
+
+### Known gaps
+
+- Chat image on the web takes the file type reported by the browser; the API still accepts only JPEG, PNG and WebP.
+
+### Files
+
+- `apps/mobile/src/features/post/services/postService.ts`, `apps/mobile/src/features/messages/services/messageService.ts`, `apps/mobile/src/features/profile/services/profileService.ts`, `docs/change.md`.
+
+## 2026-11-15 - Legal texts reviewed with vn-law-check, version 1.1 (branch feat/web-layout)
+
+Owner asked for the data policy to be reviewed against Vietnamese law with the `vn-law-check` skill (installed to `~/.claude/skills/vn-law-check` from github.com/mhfed/vn-law-check; its `install.sh` was not run because it writes into the repo's AGENTS.md and CLAUDE.md). Operator is an individual for now. Contact details left blank on purpose: the skill and the owner's own constraint forbid inventing legal-entity facts.
+
+### Changes
+
+- `docs/legal/chinh-sach-quyen-rieng-tu.md`, `dieu-khoan-su-dung.md`, `tieu-chuan-cong-dong.md` (1.0 to 1.1): individual operator, no company number; "legitimate interest" removed as a basis (Luật 91/2025 Điều 19 has no such ground); new section 3.9 listing what the user consents to (Điều 29 khoản 5 bars reading messages without consent); message and Reels history treated as sensitive; unfulfilled promises removed or tagged `[KIỂM TRA]` (cross-border dossier, HTTPS, data in Vietnam); "keep using = accept" dropped for personal-data changes; filled name Clover, effective date 15/11/2026, Gmail SMTP (Google LLC), reports kept at most 12 months, backups at most 7 days.
+- `docs/legal/README.md`: new section 0 with what changed, what is still blank, and the code gaps the text cannot fix.
+- `apps/mobile/src/features/settings/legalContent.ts` regenerated with `scripts/build-legal-content.mjs` (DEC-028). The app now shows the `[ĐIỀN: ...]` and `[KIỂM TRA: ...]` markers, so this build must not ship before they are filled.
+
+### Checks
+
+- Mobile `tsc --noEmit` clean after regeneration.
+- Law text checked against Luật 91/2025/QH15 Điều 9, 19, 20, 29 (hethongphapluat.com). Not checked against Công báo. Supabase backup window from Supabase docs (Pro 7 days, free none).
+
+### Known gaps
+
+- Registration still has one combined consent box and stores no consent record; no cross-border dossier; no phone or login-log duty under Nghị định 147/2024; report retention has no auto-delete. Listed in `docs/legal/README.md` section 0.
+
+### Files
+
+- `docs/legal/*.md`, `apps/mobile/src/features/settings/legalContent.ts`, `docs/change.md`
+
+## 2026-11-15 - Login hero gradient sized from the measured view (branch feat/web-layout)
+
+Owner tested Expo Go on an iPhone: on the Login screen the rose-to-violet hero was shorter and narrower than its block, so the third line of the headline ("nhắn tin với bạn bè.") ran out of the gradient as white text on the light page.
+
+### Changes
+
+- `components/ui/BrandGradient.tsx`: the SVG now takes the pixel size measured with `onLayout` instead of `"100%"`, and the view has the first gradient colour as background until the first measure. Cause is inferred, not reproduced: a percent-sized `react-native-svg` view appears to keep its first size on iOS when the text on top re-wraps (after the font loads). Every `BrandGradient` use benefits (hero, intro frame, story rings, marks).
+
+### Checks
+
+- Mobile `tsc --noEmit` clean. Web at 390 px: Login hero and Intro frame draw correctly.
+- Not verified on an iPhone: no device here. Jest: `imageViewer.test.tsx` fails 3 tests (`getByText is not a function`), a file that does not use `BrandGradient`; not investigated.
+
+### Known gaps
+
+- If the hero is still short on the iPhone, the next step is to drop the SVG and use `expo-linear-gradient`.
+
+### Files
+
+- `apps/mobile/src/components/ui/BrandGradient.tsx`, `docs/change.md`
+
+## 2026-11-15 - Message actions in the API: reactions, recall, delete for me, delete conversation, mute, search (branch feat/web-layout)
+
+Backend only; the app does not use these yet. Contract in `docs/api-contract.md` ("Message actions added on 2026-11-15"), reasons in DEC-033.
+
+### Changes
+
+- Migration `20261115090000_message_actions` (additive): `Message.recalledAt`; tables `MessageReaction` and `MessageHide`; `Conversation.userAClearedAt`, `userBClearedAt`, `userAMuted`, `userBMuted`.
+- `messages` module: `PUT`/`DELETE /conversations/:id/messages/:messageId/reaction`, `POST .../recall`, `DELETE /conversations/:id/messages/:messageId` (delete for me), `DELETE /conversations/:id` (delete conversation for me), `PUT /conversations/:id/mute`, `GET /conversations/:id/messages?q=` (search).
+- Message object gains `recalled`, `reactions`, `myReaction`; conversation object gains `muted`. Socket events `message:reaction` and `message:recalled`.
+- List, unread counts and the message list leave out messages the caller deleted for themselves or cleared; reactions of a page are loaded with one query. A muted conversation sends no push.
+
+### Checks
+
+- API `tsc --noEmit` clean.
+- On the local Postgres container (`localhost:5433`) with a second API instance on port 3100: new `scripts/message-actions-smoke.cjs` 62 passed; `messaging-safety-smoke.cjs` 30 passed; `social-smoke.cjs`, `safety-smoke.cjs` all passed; `account-security-smoke.cjs` 42 passed.
+
+### Known gaps
+
+- **The migration is not applied to the shared Supabase database.** Until it is (`prisma migrate deploy`), an API running this code against that database fails on every conversation endpoint (the new columns are selected).
+- Not run: api, reels, visibility, moderation and push smoke suites. No mobile work.
+- Recall has no time limit; a push already delivered keeps the recalled text.
+
+### Files
+
+- `apps/api/prisma/schema.prisma`, `apps/api/prisma/migrations/20261115090000_message_actions/migration.sql`, `apps/api/src/modules/messages/messages.service.ts`, `apps/api/src/modules/messages/messages.controller.ts`, `apps/api/scripts/message-actions-smoke.cjs`, `docs/api-contract.md`, `docs/decisions.md`, `docs/change.md`
+
+## 2026-11-15 - Dark theme with a device / light / dark choice (branch feat/web-layout)
+
+Owner asked for dark mode: "Theo thiết bị" (default), "Sáng", "Tối". Design in DEC-034.
+
+### Changes
+
+- `theme/palettes.ts`: `darkPalette` with the same keys; two new keys in both palettes, `primaryText` and `onError`. `theme/colors.ts`: `clayColors` reads the active palette live.
+- New `theme/themed.ts` (`themed(() => ...)`: a module-level object rebuilt once per theme) and `theme/themeStore.ts` (choice saved in the existing storage, resolved with the device scheme, reacts when the device switches).
+- Codemod `scripts/codemod-themed-styles.mjs` wrapped the `StyleSheet.create` of 89 files in `themed`. By hand: `clayStyles` and shadows (`theme/clay.ts`), `clayTypography`, web global CSS, the feature colour maps (`feedTheme`, `commentTheme`, `profileTheme`, `searchTheme`), `ClayButton` variants, `FormMessage` and settings tones, notification glyphs, avatar fallback tones, `UserSearchCard`.
+- `App.tsx`: the tree under the session provider is remounted on a theme change and gets the navigation state back; status bar and React Navigation theme follow. `app.json`: `userInterfaceStyle` is `automatic`. `public/index.html`: the web page takes the theme's ground before the bundle loads.
+- Settings: group "Hiển thị", row "Giao diện" opening a sheet with the three choices and a check on the current one. New `Moon` icon.
+- Colours that assumed a light theme: ghost button, unread times and the active tab label use `primaryText`; the danger button label uses `onError`; video grounds and the desktop story backdrop are literal black instead of `clayColors.text`; media ink is literal white; the consent check mark and notification glyph icons take the inverse of their fill; the switch thumb is white.
+
+### Checks
+
+- Mobile `tsc --noEmit` clean. Jest: all suites pass except `imageViewer.test.tsx` (3 tests, failing before this change); new `paletteContrast.test.ts` and `themeLeak.test.ts` pass.
+- Web (Playwright, 390x844 and 1440x900): Login and Register in light, dark and "system" with `prefers-color-scheme: dark` emulated; Intro at 390 in the three modes (desktop skips it). In mock mode on a separate Metro (port 8090, own cache, stopped afterwards), dark: feed, messages list, a chat, settings, the "Giao diện" sheet, the sign-out dialog, profile, search, notifications, create at 390; feed, messages, settings at 1440. Switching the choice and switching the emulated device scheme both redraw at once and stay on `/settings`.
+- Not looked at in dark: Reels, story viewer and story tray upload, image viewer, post menu sheet, comments, share / privacy / edit post dialogs, edit profile, report dialog, legal pages, change password, 2FA, delete account, blocked / muted lists, onboarding, verify code, forgot / new password.
+- Not run on Android or iOS (no device): the synchronous `SecureStore.getItem` at launch, `Appearance.setColorScheme`, the status bar style, the remount with a native modal open.
+- `prettier --check` is not a usable gate here: the repo has no prettier config and about 180 files already fail under any quote / width setting; new files follow the house style by hand.
+
+### Known gaps
+
+- A theme change resets state inside screens (scroll position, typed text). The session and the current screen are kept.
+- Native launch screen and Android navigation bar are not themed.
+- `primary` icons on dark surfaces are about 3.8:1 (marks only).
+
+### Files
+
+- `apps/mobile/src/theme/*`, `apps/mobile/src/App.tsx`, `apps/mobile/app.json`, `apps/mobile/public/index.html`, `apps/mobile/scripts/codemod-themed-styles.mjs`, `apps/mobile/__tests__/paletteContrast.test.ts`, `apps/mobile/__tests__/themeLeak.test.ts`, `apps/mobile/src/**` (89 style sheets), `docs/decisions.md`, `docs/change.md`
+
+## 2026-11-15 - Message actions in the app: reactions, recall, delete, mute, overview, search (branch feat/web-layout)
+
+Mobile only; uses the API of the entry "Message actions in the API" above. No new dependency.
+
+### Changes
+
+- Message menu: hold a message on phones, the "more" button beside a bubble on desktop web (shown on hover or keyboard focus). The existing `ActionSheet` with the feed's reaction bar on top (the current reaction is tinted; choosing it again removes it), then "Sao chép", "Thu hồi" (own messages, after a confirm), "Xoá ở phía bạn" (after a confirm), "Báo cáo cuộc trò chuyện" (other person's messages). A failed message offers "Gửi lại", "Sao chép", "Xoá tin chưa gửi"; a message still being sent only "Sao chép"; a recalled one only "Xoá ở phía bạn".
+- Reaction chips under a bubble (emoji and count, tinted when it includes mine); a tap toggles mine. Shown at once, put back with a toast when the request fails; `message:reaction` updates the counts and keeps my own reaction.
+- A recalled message stays in place as an outlined bubble with quiet italic words; the inbox preview uses the same words; `message:recalled` updates the chat and the inbox.
+- "Thông tin cuộc trò chuyện" from the chat header (the name or the info button, which replaces the old "more" menu): a full page on phones, a centred dialog on desktop web. Avatar and name, quick actions "Trang cá nhân" (not for a hidden anonymous sender), "Tắt thông báo" / "Bật thông báo", "Tìm kiếm", then "Xoá cuộc trò chuyện" and the report, block and reveal actions the old menu had. A muted conversation shows a crossed bell in the chat header and the inbox row.
+- Search in a conversation: debounced field, results with the match highlighted, sender and time, paging, prompt / no result / error states. Choosing a result closes the search, loads older pages until the message is there (at most 10), scrolls to it and tints it for a moment.
+- Deleting a conversation leaves the chat (phones: back to the inbox; desktop: the pane is cleared), reloads the inbox and the unread counts.
+- `messageService`: `setReaction`, `recall`, `deleteMessage`, `clearConversation`, `setMuted`, `search`, each with a mock branch; the mock inbox has a reaction, a recalled message and a muted conversation. `notificationSocket` forwards `message:reaction` and `message:recalled`.
+- Shared code touched: `ActionSheet` takes an optional `header`; `ReactionBar` tints the selected reaction; `ClayIcon` gains `BellSlash`, `Copy`, `Info`, `ArrowCounterClockwise`.
+
+### Checks
+
+- Mobile `tsc --noEmit` clean. Jest: all suites pass except `imageViewer.test.tsx` (3 tests, failing before this change); new `messageActions.test.ts` (reaction toggle, socket event, recall, preview words, search highlight, the mock service calls).
+- Web (Playwright on the running Metro, 390x844 and 1440x900, light and dark): every `/api` request and the socket were answered by stubs in the browser, so the real API and database were not touched. Seen working: the menu in its variants, setting / changing / removing a reaction from the bar and from a chip, the rollback toast on a failed reaction, recall and delete for me with their confirms, the overview, mute with the header and inbox marks, search (prompt, no result, results, paging data), opening a result three pages back with the scroll and tint, deleting a conversation on phone and desktop layouts, Escape closing the sheet, the overview and the search, Tab reaching the "more" button.
+- Not checked in a browser: live `message:reaction` / `message:recalled` events (the socket was stubbed; their reducers are unit tested), a real backend, pending / failed message menus, an anonymous conversation's overview, the app's own mock mode (`EXPO_PUBLIC_USE_MOCK` needs a Metro restart; its service branches are covered by Jest).
+- Not run on Android or iOS (no device): the long press, the full-page panel as a native `Modal` (opening a confirm right after it closes), `scrollToIndex` on the inverted list, the clipboard.
+- `prettier --check` is still not a usable gate (no config in the repo).
+
+### Known gaps
+
+- A search result more than 10 pages back is not opened; a toast asks the user to scroll.
+- The overview is a modal page, not a navigation route: it shares the chat's state and handlers that way.
+- The dev console warns about a button inside a button for every `ActionSheet` on the web (the scrim is a button); it was there before the reaction bar.
+
+### Files
+
+- `apps/mobile/src/features/messages/messageActions.ts`, `components/ChatPanel.tsx`, `components/ConversationInfo.tsx`, `components/ConversationSearch.tsx` (new); `components/ChatPane.tsx`, `components/ConversationList.tsx`, `components/MessageImage.tsx`, `messageRuns.ts`, `services/messageService.ts`
+- `apps/mobile/src/features/notifications/services/notificationSocket.ts`, `apps/mobile/src/features/feed/components/ReactionPicker.tsx`, `apps/mobile/src/components/common/ActionSheet.tsx`, `apps/mobile/src/components/icons/ClayIcon.tsx`, `apps/mobile/__tests__/messageActions.test.ts`, `docs/change.md`
+
+## 2026-11-15 - Mobile app upgraded to Expo SDK 58 (branch feat/web-layout)
+
+Owner asked to move the app to SDK 58 and restart it.
+
+### Changes
+
+- `apps/mobile/package.json`, `pnpm-lock.yaml`: `expo` 57.0.33 to 58.0.25, then `npx expo install --fix`: React Native 0.86.3 to 0.88.1, React 19.2.3 to 19.3.0, every `expo-*` package to its 58 line, `jest` 29 to 30, `jest-expo` and `babel-preset-expo` to 58. `app.json` gained the config plugins `expo-image`, `expo-secure-store`, `expo-status-bar` (added by the installer).
+- React Native 0.88 types: refs are typed by instance now. `useRef<TextInput>` became `useRef<TextInputInstance>`, `useRef<View>` became `useRef<HostInstance>` (12 files), `ViewToken` became `ListViewToken` (`ReelsFeed`), and list props `ListHeaderComponent`, `ListFooterComponent`, `ListEmptyComponent`, `ItemSeparatorComponent` take `undefined` where they took `null` (6 files). Types only, no behaviour change intended.
+- pnpm refused the install at first (`No matching version found for @react-native/debugger-frontend@0.88.1`): its metadata cache was from September. Installed with a fresh cache dir; the global cache was left alone.
+
+### Checks
+
+- `expo-doctor` 20/20, `expo install --check` up to date, `tsc --noEmit` clean, jest 199 passed and the same 3 `imageViewer.test.tsx` failures as before the upgrade.
+- Metro restarted with `--clear`: manifest reports `exposdk:58.0.0`, the iOS and web bundles build, the web Login screen renders.
+- Not run on an iPhone or Android device. Screens behind login were not opened after the upgrade. The API has no Expo SDK and was not changed.
+
+### Known gaps
+
+- Expo Go on the phone must be the SDK 58 build. A development or production build must be rebuilt (native modules changed).
+- Rollback copies of `package.json`, `pnpm-lock.yaml`, `app.json` from SDK 57 were put in the session scratchpad, which is temporary.
+
+### Files
+
+- `apps/mobile/package.json`, `apps/mobile/pnpm-lock.yaml`, `apps/mobile/app.json`, 16 files under `apps/mobile/src`, `docs/change.md`

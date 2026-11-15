@@ -2,11 +2,11 @@
 
 (Thỏa thuận cung cấp và sử dụng dịch vụ mạng xã hội)
 
-**Ứng dụng:** [TÊN ỨNG DỤNG]
-**Hiệu lực từ:** [NGÀY HIỆU LỰC]
-**Phiên bản:** 1.0
+**Ứng dụng:** Clover
+**Hiệu lực từ:** 15/11/2026
+**Phiên bản:** 1.1
 
-Điều khoản này là thỏa thuận giữa bạn và [TÊN DOANH NGHIỆP] về việc dùng [TÊN ỨNG DỤNG] trên Android và iOS. Khi tạo tài khoản hoặc dùng ứng dụng, bạn đồng ý với:
+Điều khoản này là thỏa thuận giữa bạn và [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH] về việc dùng Clover trên Android và iOS. Khi tạo tài khoản hoặc dùng ứng dụng, bạn đồng ý với:
 
 - Điều khoản này;
 - [Chính sách quyền riêng tư](chinh-sach-quyen-rieng-tu.md);
@@ -18,16 +18,15 @@ Nếu không đồng ý, xin đừng dùng ứng dụng.
 
 ## 1. Bên cung cấp dịch vụ
 
-- **Tên doanh nghiệp:** [TÊN DOANH NGHIỆP]
-- **Địa chỉ:** [ĐỊA CHỈ]
-- **Mã số doanh nghiệp:** [MÃ SỐ DOANH NGHIỆP]
-- **Liên hệ:** [EMAIL LIÊN HỆ]
+- **Bên vận hành:** [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH], là cá nhân. Chưa thành lập doanh nghiệp.
+- **Địa chỉ liên hệ:** [ĐIỀN: ĐỊA CHỈ LIÊN HỆ]
+- **Liên hệ:** [ĐIỀN: EMAIL LIÊN HỆ]
 
 ---
 
 ## 2. Dịch vụ
 
-[TÊN ỨNG DỤNG] là mạng xã hội. Bạn có thể:
+Clover là mạng xã hội. Bạn có thể:
 
 - đăng bài viết có chữ, ảnh, video;
 - đăng story hiển thị 24 giờ;
@@ -69,7 +68,7 @@ Dịch vụ hiện **miễn phí** và không có quảng cáo. Nếu sau này c
 - Bạn chịu trách nhiệm giữ bí mật mật khẩu và mã xác minh.
 - Không chia sẻ mã xác minh cho bất kỳ ai. Chúng tôi không bao giờ hỏi mã của bạn.
 - Bạn chịu trách nhiệm về hoạt động trên tài khoản của mình, trừ khi hoạt động đó do lỗi của chúng tôi hoặc xảy ra sau khi bạn đã báo cho chúng tôi việc tài khoản bị xâm nhập.
-- Thấy tài khoản bị dùng trái phép, hãy đổi mật khẩu ngay và báo qua [EMAIL LIÊN HỆ].
+- Thấy tài khoản bị dùng trái phép, hãy đổi mật khẩu ngay và báo qua [ĐIỀN: EMAIL LIÊN HỆ].
 
 ### 4.4. Không chuyển nhượng
 
@@ -85,7 +84,7 @@ Bạn giữ mọi quyền đối với nội dung bạn đăng: chữ, ảnh, vi
 
 ### 5.2. Quyền bạn cấp cho chúng tôi
 
-Khi đăng nội dung, bạn cho phép [TÊN DOANH NGHIỆP] lưu trữ, sao chép kỹ thuật, đổi định dạng hoặc kích thước (ví dụ tạo ảnh thu nhỏ cho video) và hiển thị nội dung đó. Quyền này:
+Khi đăng nội dung, bạn cho phép [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH] lưu trữ, sao chép kỹ thuật, đổi định dạng hoặc kích thước (ví dụ tạo ảnh thu nhỏ cho video) và hiển thị nội dung đó. Quyền này:
 
 - **chỉ** dùng để vận hành và cung cấp dịch vụ cho bạn và cho những người bạn chọn;
 - không độc quyền, miễn phí;
@@ -202,13 +201,13 @@ Chúng tôi áp dụng biện pháp một cách thiện chí, tương xứng v�
 ### 8.3. Yêu cầu của cơ quan nhà nước và khiếu nại về nội dung trái pháp luật
 
 - Chúng tôi gỡ hoặc chặn nội dung vi phạm pháp luật theo yêu cầu của cơ quan nhà nước có thẩm quyền, trong thời hạn Nghị định 147/2024/NĐ-CP và pháp luật về an ninh mạng quy định.
-- Chúng tôi tiếp nhận khiếu nại của người dùng về nội dung vi phạm pháp luật qua chức năng Báo cáo hoặc qua [EMAIL LIÊN HỆ], và xử lý trong thời hạn pháp luật quy định.
+- Chúng tôi tiếp nhận khiếu nại của người dùng về nội dung vi phạm pháp luật qua chức năng Báo cáo hoặc qua [ĐIỀN: EMAIL LIÊN HỆ], và xử lý trong thời hạn pháp luật quy định.
 
 ### 8.4. Kháng nghị
 
 Nếu cho rằng nội dung của bạn bị gỡ nhầm hoặc tài khoản bị khóa nhầm:
 
-1. Gửi email tới [EMAIL LIÊN HỆ] từ địa chỉ email đăng ký, tiêu đề "Kháng nghị". Nêu:
+1. Gửi email tới [ĐIỀN: EMAIL LIÊN HỆ] từ địa chỉ email đăng ký, tiêu đề "Kháng nghị". Nêu:
    - tên người dùng;
    - nội dung hoặc biện pháp bị áp dụng;
    - lý do bạn cho là nhầm.
@@ -239,11 +238,11 @@ Việc kháng nghị không làm mất quyền khiếu nại hoặc khởi kiệ
 
 ### 10.1. Của chúng tôi
 
-Tên, biểu tượng, giao diện và phần mềm của [TÊN ỨNG DỤNG] thuộc [TÊN DOANH NGHIỆP] hoặc bên cấp phép cho chúng tôi. Bạn được dùng ứng dụng cho mục đích cá nhân, không thương mại, theo Điều khoản này.
+Tên, biểu tượng, giao diện và phần mềm của Clover thuộc [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH] hoặc bên cấp phép cho chúng tôi. Bạn được dùng ứng dụng cho mục đích cá nhân, không thương mại, theo Điều khoản này.
 
 ### 10.2. Báo cáo xâm phạm quyền tác giả, quyền liên quan
 
-Nếu bạn là chủ sở hữu (hoặc được ủy quyền) và cho rằng nội dung trên ứng dụng xâm phạm quyền của bạn, gửi email tới [EMAIL LIÊN HỆ], tiêu đề "Yêu cầu gỡ nội dung xâm phạm". Email cần có:
+Nếu bạn là chủ sở hữu (hoặc được ủy quyền) và cho rằng nội dung trên ứng dụng xâm phạm quyền của bạn, gửi email tới [ĐIỀN: EMAIL LIÊN HỆ], tiêu đề "Yêu cầu gỡ nội dung xâm phạm". Email cần có:
 
 1. Họ tên và thông tin liên hệ của bạn.
 2. Mô tả tác phẩm hoặc đối tượng bị xâm phạm, kèm tài liệu chứng minh quyền.
@@ -296,7 +295,7 @@ Nếu ngừng cung cấp toàn bộ dịch vụ, chúng tôi báo trước ít n
 ## 13. Luật áp dụng và giải quyết tranh chấp
 
 1. Điều khoản này được điều chỉnh bởi pháp luật Việt Nam.
-2. Khi có tranh chấp, hai bên ưu tiên thương lượng. Hãy liên hệ [EMAIL LIÊN HỆ] trước.
+2. Khi có tranh chấp, hai bên ưu tiên thương lượng. Hãy liên hệ [ĐIỀN: EMAIL LIÊN HỆ] trước.
 3. Nếu thương lượng không thành, mỗi bên có quyền:
    - đề nghị hòa giải;
    - yêu cầu cơ quan quản lý nhà nước về bảo vệ quyền lợi người tiêu dùng hỗ trợ, nếu bạn là người tiêu dùng;
@@ -310,7 +309,8 @@ Nếu ngừng cung cấp toàn bộ dịch vụ, chúng tôi báo trước ít n
 - Chúng tôi có thể cập nhật Điều khoản khi dịch vụ hoặc pháp luật thay đổi.
 - Với thay đổi quan trọng, chúng tôi báo trong ứng dụng hoặc qua email **ít nhất 15 ngày trước** khi có hiệu lực, trừ khi thay đổi là bắt buộc theo pháp luật và phải áp dụng sớm hơn.
 - Nếu không đồng ý, bạn có thể ngừng dùng và xóa tài khoản trước ngày có hiệu lực.
-- Nếu bạn tiếp tục dùng sau ngày có hiệu lực, bạn được coi là chấp nhận Điều khoản mới.
+- Với thay đổi liên quan tới dữ liệu cá nhân, chúng tôi xin lại sự đồng ý của bạn. Im lặng hoặc không phản hồi không được coi là đồng ý.
+- Với các thay đổi khác, nếu bạn tiếp tục dùng sau ngày có hiệu lực, bạn được coi là chấp nhận Điều khoản mới.
 
 ---
 
@@ -324,6 +324,6 @@ Nếu ngừng cung cấp toàn bộ dịch vụ, chúng tôi báo trước ít n
 
 ## 16. Liên hệ
 
-- **Email:** [EMAIL LIÊN HỆ]
-- **Về dữ liệu cá nhân:** [EMAIL BẢO VỆ DỮ LIỆU]
-- **Địa chỉ:** [TÊN DOANH NGHIỆP], [ĐỊA CHỈ]
+- **Email:** [ĐIỀN: EMAIL LIÊN HỆ]
+- **Về dữ liệu cá nhân:** [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]
+- **Địa chỉ:** [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH], [ĐIỀN: ĐỊA CHỈ LIÊN HỆ]

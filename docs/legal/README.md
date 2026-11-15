@@ -6,6 +6,33 @@ Soạn ngày 01/11/2026, theo code ở nhánh `feat/gap-checklist` (commit `9d1f
 
 ---
 
+## 0. Rà soát ngày 15/11/2026 (skill vn-law-check)
+
+Phiên bản 1.1 của ba văn bản. Rà bằng bộ checklist `vn-law-check` (dữ liệu luật cập nhật 03/11/2026) và đối chiếu văn bản gốc Luật 91/2025/QH15 (Điều 9, 19, 20, 29) trên hethongphapluat.com. Chưa đối chiếu Công báo. Vẫn là bản nháp, không phải tư vấn pháp lý.
+
+**Đã sửa trong văn bản:**
+
+- Bên vận hành ghi là cá nhân, chưa thành lập doanh nghiệp (chủ dự án chọn tạm thời). Bỏ dòng mã số doanh nghiệp.
+- Điều 19 Luật 91/2025 **không có** căn cứ "lợi ích hợp pháp" chung. Đã bỏ "lợi ích an toàn của người dùng" khỏi các cột căn cứ, thay bằng sự đồng ý hoặc thực hiện thỏa thuận.
+- Điều 29 khoản 5 cấm mạng xã hội đọc tin nhắn khi chưa có sự đồng ý. Thêm mục 3.9 liệt kê sáu việc người dùng đồng ý (gồm quét ảnh, cảnh báo lừa đảo, quản trị viên xem cuộc trò chuyện bị báo cáo, chuyển ra nước ngoài), và dẫn tới mục đó ở 5.1, 6.3.
+- Tin nhắn và lịch sử xem Reels được coi là dữ liệu nhạy cảm (trước đây chỉ "có thể").
+- Gỡ câu cam kết chưa làm: đã lập hồ sơ chuyển dữ liệu ra nước ngoài (mục 9) và "yêu cầu các bên xử lý bảo vệ không thấp hơn" (mục 8.1). Câu hồ sơ giữ lại kèm `[KIỂM TRA]`.
+- Bỏ "tiếp tục dùng là chấp nhận" đối với thay đổi liên quan dữ liệu cá nhân (Điều 9 khoản 4 điểm d). Điều khoản mục 14 và Chính sách mục 16 sửa theo.
+- Điền từ code và nguồn có thật: tên Clover; email gửi qua Gmail SMTP (Google LLC, Hoa Kỳ); ngày hiệu lực 15/11/2026; báo cáo giữ tối đa 12 tháng (kế hoạch E2); sao lưu tối đa 7 ngày (Supabase gói Pro, theo tài liệu Supabase).
+
+**Chỗ trống còn lại (không tự điền, vì không có bằng chứng):** `[ĐIỀN: ...]` cho họ tên người vận hành, địa chỉ, hai hộp thư, đường dẫn xóa tài khoản và chính sách, nhà cung cấp và vị trí máy chủ API, kho tệp. `[KIỂM TRA: ...]` cho HTTPS, hồ sơ chuyển dữ liệu, lưu dữ liệu tại Việt Nam, thời hạn giữ, gói Supabase, dịch vụ email.
+
+**Việc trong code mà văn bản không giải quyết được (cần làm hoặc hỏi luật sư):**
+
+1. **Ô đồng ý.** Màn đăng ký chỉ có một ô gộp Điều khoản, Chính sách, Tiêu chuẩn. Luật yêu cầu đồng ý theo từng mục đích, không gộp (Điều 9 khoản 4 điểm a, b). Nên tách ít nhất: đồng ý chính sách dữ liệu và chuyển ra nước ngoài, riêng với Điều khoản.
+2. **Bằng chứng đồng ý.** Chưa có trường lưu ai đồng ý, lúc nào, phiên bản nào (khoản 1, 2 Điều 6 NĐ 356/2025). Cần thêm cột và ghi khi đăng ký.
+3. **Hồ sơ chuyển dữ liệu ra nước ngoài** (Supabase Singapore, Google, Expo, Apple): 60 ngày từ lần chuyển đầu tiên, không thuộc diện miễn của cá nhân. Chưa làm.
+4. **Nghị định 147/2024.** Xác thực tài khoản bằng số điện thoại Việt Nam hoặc định danh, lưu nhật ký đăng nhập và IP: app chưa có (số điều chưa xác minh). Cá nhân có thể không đủ điều kiện xin giấy phép mạng xã hội khi vượt ngưỡng người dùng. Cần luật sư.
+5. **Giữ dữ liệu báo cáo 12 tháng:** chưa có tác vụ tự xóa, phải xóa tay.
+6. **Tài khoản bị khóa vì khai dưới 18:** dữ liệu vẫn không tự xóa (mục 3, điểm 13 ở dưới).
+
+---
+
 ## 1. Các tệp
 
 | Tệp | Là gì | Dùng ở đâu |
@@ -35,7 +62,7 @@ Tính năng còn trong kế hoạch (E1, E2, B2, C1) **không** được mô t�
 | `[EMAIL LIÊN HỆ]` | Hộp thư hỗ trợ, báo cáo, kháng nghị | Cả 3 tệp |
 | `[EMAIL BẢO VỆ DỮ LIỆU]` | Hộp thư nhận yêu cầu về dữ liệu cá nhân | Chính sách, Điều khoản |
 | `[NGÀY HIỆU LỰC]` | Ngày áp dụng, dạng 01/11/2026 | Cả 3 tệp |
-| `[TÊN ỨNG DỤNG]` | Tên thương mại. `app.json` hiện là "Mobile Social Network MVP"; email gửi mã ghi "MobileSocialMedia" | Cả 3 tệp |
+| `[TÊN ỨNG DỤNG]` | Tên thương mại: **Clover** (đã đặt trong `app.json`, email gửi mã và giao diện) | Cả 3 tệp |
 | `[NHÀ CUNG CẤP LƯU TRỮ TỆP]`, `[VỊ TRÍ LƯU TRỮ TỆP]` | Ví dụ AWS S3 hoặc Cloudflare R2, và vùng đặt dữ liệu | Chính sách 8.1 |
 | `[NHÀ CUNG CẤP MÁY CHỦ API]`, `[VỊ TRÍ MÁY CHỦ API]` | Nơi chạy API NestJS | Chính sách 8.1 |
 | `[NHÀ CUNG CẤP EMAIL]`, `[VỊ TRÍ NHÀ CUNG CẤP EMAIL]` | Dịch vụ SMTP (`SMTP_HOST`) | Chính sách 8.1 |

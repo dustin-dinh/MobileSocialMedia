@@ -1,8 +1,8 @@
 import React from 'react';
-import { Text, TextProps, StyleSheet } from 'react-native';
+import { Platform, Text, TextProps, StyleSheet } from 'react-native';
 import { clayTypography, fontFamilies } from '../../theme/typography';
 
-export type ClayTextVariant = 'title' | 'heading' | 'body' | 'caption' | 'meta' | 'button';
+export type ClayTextVariant = 'display' | 'title' | 'heading' | 'body' | 'caption' | 'meta' | 'button';
 
 export type ClayTextProps = TextProps & {
   variant?: ClayTextVariant;
@@ -42,6 +42,7 @@ export function ClayText({
 const styles = StyleSheet.create({
   base: {
     includeFontPadding: false,
-    textAlignVertical: 'center',
+    // Android-only prop (iOS ignores it); on the web it becomes `vertical-align: middle` and drops nested text below the baseline.
+    ...(Platform.OS === 'android' ? { textAlignVertical: 'center' as const } : null),
   },
 });

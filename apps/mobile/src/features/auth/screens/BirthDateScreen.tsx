@@ -1,21 +1,23 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Modal, StyleSheet, View } from 'react-native';
 
 import { ConfirmModal } from '../../../components/common/ConfirmModal';
 import { showToast } from '../../../components/common/toast';
+import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayText } from '../../../components/ui/ClayText';
 import { ApiError } from '../../../services/apiError';
 import { clayColors } from '../../../theme/colors';
-import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
+import { clayRadii } from '../../../theme/spacing';
 import { accountService } from '../../settings/accountService';
 import { LegalScreen } from '../../settings/screens/LegalScreen';
 import { useAuthSession } from '../authSession';
 import { birthDateProblem, formatBirthDateInput, parseBirthDateInput } from '../birthDate';
-import { AuthBrand } from '../components/AuthBrand';
+import { AuthLink } from '../components/AuthLink';
+import { AuthScreenContainer } from '../components/AuthScreenContainer';
 import { AuthTextInput } from '../components/AuthTextInput';
 import { LegalConsent, type LegalDoc } from '../components/LegalConsent';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { themed } from '../../../theme/themed';
 
 const PROBLEMS = {
   future: 'Ngày sinh không thể ở tương lai.',
@@ -30,7 +32,6 @@ const PROBLEMS = {
  * date cannot be changed afterwards; under 18 locks the account.
  */
 export function BirthDateScreen() {
-  const insets = useSafeAreaInsets();
   const { signOut, updateUser } = useAuthSession();
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +43,11 @@ export function BirthDateScreen() {
   const [openDoc, setOpenDoc] = useState<LegalDoc | null>(null);
 
   const handleContinue = () => {
+    // Enter in the field must not get past the consent box the button waits for.
+    if (isSaving || !hasAgreed) {
+      return;
+    }
+
     const problem = birthDateProblem(value);
 
     // Under 18 still goes to the server: the account must be locked there, not only here.
@@ -83,48 +89,33 @@ export function BirthDateScreen() {
     }
   };
 
+  const signOutAndForget = () => void signOut().catch(() => undefined);
+
   if (isLocked) {
     return (
-      <View style={[styles.container, styles.content, { paddingBottom: insets.bottom + claySpacing.base, paddingTop: insets.top + claySpacing.sm }]}>
-        <View style={styles.topRow}>
-          <AuthBrand />
-        </View>
-        <ClayText level={1} style={styles.title} variant="title">
-          Tài khoản đang bị khoá
-        </ClayText>
-        <ClayText style={styles.text} variant="body">
-          Mobile Social chỉ dành cho người từ 18 tuổi trở lên. Theo ngày sinh bạn vừa khai, bạn chưa đủ
-          18 tuổi nên tài khoản này đã bị khoá.
-        </ClayText>
+      <AuthScreenContainer
+        icon="LockKey"
+        subtitle="Clover chỉ dành cho người từ 18 tuổi trở lên. Theo ngày sinh bạn vừa khai, bạn chưa đủ 18 tuổi nên tài khoản này đã bị khoá."
+        title="Tài khoản đang bị khoá"
+      >
         <View style={styles.notice}>
+          <ClayIcon color={clayColors.warningInk} name="TriangleWarning" size={16} />
           <ClayText style={styles.noticeText} variant="caption">
             Dữ liệu của bạn không bị xoá. Nếu bạn khai nhầm ngày sinh, hãy liên hệ bộ phận hỗ trợ.
           </ClayText>
         </View>
-        <PrimaryButton label="Đăng xuất" onPress={() => void signOut().catch(() => undefined)} />
-      </View>
+        <PrimaryButton label="Đăng xuất" onPress={signOutAndForget} />
+      </AuthScreenContainer>
     );
   }
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={styles.container}
-    >
-      <ScrollView
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + claySpacing.base, paddingTop: insets.top + claySpacing.sm }]}
-        keyboardShouldPersistTaps="handled"
+    <>
+      <AuthScreenContainer
+        icon="Cake"
+        subtitle="Clover chỉ dành cho người từ 18 tuổi trở lên."
+        title="Ngày sinh của bạn"
       >
-        <View style={styles.topRow}>
-          <AuthBrand />
-        </View>
-        <ClayText level={1} style={styles.title} variant="title">
-          Ngày sinh của bạn
-        </ClayText>
-        <ClayText style={styles.text} variant="body">
-          Mobile Social chỉ dành cho người từ 18 tuổi trở lên. Ngày sinh không hiện với người khác và
-          chỉ khai một lần, không đổi được sau này.
-        </ClayText>
         <AuthTextInput
           accessibilityLabel="Ngày sinh, dạng ngày tháng năm"
           editable={!isSaving}
@@ -140,6 +131,20 @@ export function BirthDateScreen() {
           placeholder="NN/TT/NNNN"
           value={value}
         />
+        <View style={styles.facts}>
+          <View style={styles.fact}>
+            <ClayIcon color={clayColors.textSecondary} name="EyeSlash" size={16} />
+            <ClayText style={styles.factText} variant="caption">
+              Ngày sinh không hiện với người khác.
+            </ClayText>
+          </View>
+          <View style={styles.fact}>
+            <ClayIcon color={clayColors.textSecondary} name="LockKey" size={16} />
+            <ClayText style={styles.factText} variant="caption">
+              Chỉ khai một lần, không đổi được sau này.
+            </ClayText>
+          </View>
+        </View>
         <LegalConsent checked={hasAgreed} onChange={setHasAgreed} onOpenDoc={setOpenDoc} />
         <PrimaryButton
           accessibilityLabel="Tiếp tục với ngày sinh này"
@@ -148,18 +153,13 @@ export function BirthDateScreen() {
           label="Tiếp tục"
           onPress={handleContinue}
         />
-        <Pressable
-          accessibilityLabel="Đăng xuất"
-          accessibilityRole="button"
-          hitSlop={8}
-          onPress={() => void signOut().catch(() => undefined)}
+        <AuthLink
+          color={clayColors.textSecondary}
+          label="Đăng xuất"
+          onPress={signOutAndForget}
           style={styles.signOut}
-        >
-          <ClayText style={styles.signOutText} variant="button">
-            Đăng xuất
-          </ClayText>
-        </Pressable>
-      </ScrollView>
+        />
+      </AuthScreenContainer>
 
       <ConfirmModal
         confirmLabel="Xác nhận"
@@ -181,50 +181,42 @@ export function BirthDateScreen() {
           />
         ) : null}
       </Modal>
-    </KeyboardAvoidingView>
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    backgroundColor: clayColors.canvas,
+const styles = themed(() => StyleSheet.create({
+  fact: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  factText: {
+    color: clayColors.textSecondary,
     flex: 1,
   },
-  content: {
-    flexGrow: 1,
-    paddingHorizontal: clayDimensions.gutter,
+  facts: {
+    gap: 8,
+    marginBottom: 20,
+    marginTop: -4,
   },
   notice: {
+    alignItems: 'flex-start',
     backgroundColor: clayColors.warningBg,
     borderColor: clayColors.warningBorder,
     borderRadius: clayRadii.control,
     borderWidth: 1,
-    marginBottom: claySpacing.xl,
-    paddingHorizontal: claySpacing.md,
-    paddingVertical: 10,
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 24,
+    padding: 12,
   },
   noticeText: {
     color: clayColors.warningInk,
+    flex: 1,
   },
   signOut: {
     alignSelf: 'center',
-    justifyContent: 'center',
-    marginTop: claySpacing.sm,
-    minHeight: clayDimensions.minTouchTarget,
+    marginTop: 8,
   },
-  signOutText: {
-    color: clayColors.textSecondary,
-  },
-  text: {
-    color: clayColors.textSecondary,
-    marginBottom: claySpacing.xl,
-    marginTop: claySpacing.sm,
-  },
-  title: {
-    marginTop: claySpacing.xl,
-  },
-  topRow: {
-    justifyContent: 'center',
-    minHeight: clayDimensions.minTouchTarget,
-  },
-});
+}));

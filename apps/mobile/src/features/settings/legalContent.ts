@@ -23,7 +23,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [TÊN ỨNG DỤNG]"
+      "text": " Clover"
      }
     ]
    },
@@ -35,7 +35,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [NGÀY HIỆU LỰC]"
+      "text": " 15/11/2026"
      }
     ]
    },
@@ -47,7 +47,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " 1.0"
+      "text": " 1.1"
      }
     ]
    },
@@ -55,7 +55,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Chính sách này cho bạn biết chúng tôi thu thập dữ liệu cá nhân nào khi bạn dùng [TÊN ỨNG DỤNG] (ứng dụng trên Android và iOS), dùng để làm gì, chia sẻ với ai, giữ trong bao lâu và bạn có những quyền gì."
+      "text": "Chính sách này cho bạn biết chúng tôi thu thập dữ liệu cá nhân nào khi bạn dùng Clover (ứng dụng trên Android và iOS), dùng để làm gì, chia sẻ với ai, giữ trong bao lâu và bạn có những quyền gì."
      }
     ]
    },
@@ -92,11 +92,11 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Tên doanh nghiệp:",
+      "text": "Bên vận hành:",
       "bold": true
      },
      {
-      "text": " [TÊN DOANH NGHIỆP]"
+      "text": " [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH], là cá nhân. Chưa thành lập doanh nghiệp."
      }
     ]
    },
@@ -105,24 +105,11 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Địa chỉ:",
+      "text": "Địa chỉ liên hệ:",
       "bold": true
      },
      {
-      "text": " [ĐỊA CHỈ]"
-     }
-    ]
-   },
-   {
-    "type": "li",
-    "depth": 0,
-    "spans": [
-     {
-      "text": "Mã số doanh nghiệp:",
-      "bold": true
-     },
-     {
-      "text": " [MÃ SỐ DOANH NGHIỆP]"
+      "text": " [ĐIỀN: ĐỊA CHỈ LIÊN HỆ]"
      }
     ]
    },
@@ -135,7 +122,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [EMAIL LIÊN HỆ]"
+      "text": " [ĐIỀN: EMAIL LIÊN HỆ]"
      }
     ]
    },
@@ -148,7 +135,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [EMAIL BẢO VỆ DỮ LIỆU]"
+      "text": " [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]"
      }
     ]
    },
@@ -156,7 +143,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Trong chính sách này, \"chúng tôi\" là [TÊN DOANH NGHIỆP]. \"Bạn\" là người dùng có tài khoản."
+      "text": "Trong chính sách này, \"chúng tôi\" là bên vận hành nói trên. \"Bạn\" là người dùng có tài khoản."
      }
     ]
    },
@@ -468,7 +455,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Căn cứ xử lý",
       "spans": [
        {
-        "text": "Sự đồng ý của bạn; tuân thủ nghĩa vụ bảo vệ trẻ em"
+        "text": "Sự đồng ý của bạn; thực hiện thỏa thuận (dịch vụ chỉ dành cho người từ đủ 18 tuổi)"
        }
       ]
      }
@@ -536,7 +523,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Căn cứ xử lý",
       "spans": [
        {
-        "text": "Thực hiện thỏa thuận; lợi ích an toàn của người dùng"
+        "text": "Thực hiện thỏa thuận; sự đồng ý của bạn"
        }
       ]
      }
@@ -991,7 +978,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Căn cứ xử lý",
       "spans": [
        {
-        "text": "Lợi ích an toàn của người dùng; sự đồng ý của bạn"
+        "text": "Sự đồng ý của bạn (mục 3.9)"
        }
       ]
      }
@@ -1027,14 +1014,14 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Nội dung tin nhắn riêng tư và dữ liệu về hoạt động trên mạng xã hội có thể thuộc nhóm "
+      "text": "Chúng tôi coi nội dung tin nhắn riêng tư và dữ liệu về hoạt động của bạn trên mạng xã hội (ví dụ lịch sử xem video ngắn) là "
      },
      {
       "text": "dữ liệu cá nhân nhạy cảm",
       "bold": true
      },
      {
-      "text": " theo Nghị định 356/2025/NĐ-CP. Chúng tôi xử lý các dữ liệu này với sự đồng ý của bạn và với các biện pháp bảo vệ ở mục 11."
+      "text": ", theo hướng dẫn của Nghị định 356/2025/NĐ-CP. Chúng tôi chỉ xử lý các dữ liệu này khi bạn đồng ý (mục 3.9) và với các biện pháp bảo vệ ở mục 11."
      }
     ]
    },
@@ -1163,7 +1150,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Căn cứ xử lý",
       "spans": [
        {
-        "text": "Lợi ích an toàn; bảo mật hệ thống"
+        "text": "Thực hiện thỏa thuận sử dụng dịch vụ; sự đồng ý của bạn"
        }
       ]
      }
@@ -1212,6 +1199,104 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "spans": [
      {
       "text": "Ứng dụng không dùng vị trí, danh bạ, micro hay camera."
+     }
+    ]
+   },
+   {
+    "type": "h3",
+    "text": "3.9. Sự đồng ý của bạn"
+   },
+   {
+    "type": "p",
+    "spans": [
+     {
+      "text": "Khi bạn đánh dấu đồng ý lúc đăng ký và bấm tạo tài khoản, bạn đồng ý với các việc dưới đây. Mỗi việc có một mục đích riêng. Không việc nào dùng để quảng cáo."
+     }
+    ]
+   },
+   {
+    "type": "ol",
+    "n": 1,
+    "spans": [
+     {
+      "text": "Lưu và hiển thị",
+      "bold": true
+     },
+     {
+      "text": " hồ sơ, bài viết, bình luận, story và các tương tác của bạn (mục 3 và 7)."
+     }
+    ]
+   },
+   {
+    "type": "ol",
+    "n": 2,
+    "spans": [
+     {
+      "text": "Gửi và lưu tin nhắn",
+      "bold": true
+     },
+     {
+      "text": " của bạn cho người nhận (mục 3.5)."
+     }
+    ]
+   },
+   {
+    "type": "ol",
+    "n": 3,
+    "spans": [
+     {
+      "text": "Kiểm tra tự động nội dung tin nhắn:",
+      "bold": true
+     },
+     {
+      "text": " máy chủ đọc ảnh để làm mờ ảnh nhạy cảm, và đọc chữ để cảnh báo hoặc chặn tin có dấu hiệu lừa đảo (mục 5.1 và 5.2)."
+     }
+    ]
+   },
+   {
+    "type": "ol",
+    "n": 4,
+    "spans": [
+     {
+      "text": "Cho quản trị viên xem cuộc trò chuyện đã bị báo cáo",
+      "bold": true
+     },
+     {
+      "text": ", gồm cả tin của bạn và bản chụp tối đa 50 tin gần nhất, để xử lý vi phạm (mục 3.6 và 6.3)."
+     }
+    ]
+   },
+   {
+    "type": "ol",
+    "n": 5,
+    "spans": [
+     {
+      "text": "Lưu lịch sử xem video ngắn",
+      "bold": true
+     },
+     {
+      "text": " để sắp xếp video (mục 3.4)."
+     }
+    ]
+   },
+   {
+    "type": "ol",
+    "n": 6,
+    "spans": [
+     {
+      "text": "Chuyển dữ liệu ra nước ngoài",
+      "bold": true
+     },
+     {
+      "text": " tới các bên ở mục 9."
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "spans": [
+     {
+      "text": "Bạn có thể rút lại sự đồng ý bất cứ lúc nào theo mục 12. Rút lại có thể làm một số tính năng không dùng được. Im lặng hoặc không phản hồi không được coi là đồng ý."
      }
     ]
    },
@@ -1378,6 +1463,19 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "spans": [
      {
       "text": "Mô hình có thể đánh giá nhầm. Ảnh bị làm mờ nhầm chỉ cần chạm để xem."
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "depth": 0,
+    "spans": [
+     {
+      "text": "Căn cứ:",
+      "bold": true
+     },
+     {
+      "text": " sự đồng ý của bạn ở mục 3.9."
      }
     ]
    },
@@ -1744,11 +1842,11 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "n": 1,
     "spans": [
      {
-      "text": "Khi cuộc trò chuyện bị báo cáo.",
+      "text": "Khi cuộc trò chuyện bị báo cáo",
       "bold": true
      },
      {
-      "text": " Quản trị viên xem danh tính thật và bản chụp tin nhắn để xử lý. Ngay khi bị báo cáo:"
+      "text": " (bạn đã đồng ý việc này ở mục 3.9). Quản trị viên xem danh tính thật và bản chụp tin nhắn để xử lý. Ngay khi bị báo cáo:"
      }
     ]
    },
@@ -1974,7 +2072,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "row",
     "title": [
      {
-      "text": "[NHÀ CUNG CẤP LƯU TRỮ TỆP]"
+      "text": "[ĐIỀN: NHÀ CUNG CẤP KHO TỆP (AWS S3, Cloudflare R2 hoặc MinIO tự chạy)]"
      }
     ],
     "fields": [
@@ -1998,7 +2096,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Nơi đặt dữ liệu",
       "spans": [
        {
-        "text": "[VỊ TRÍ LƯU TRỮ TỆP]"
+        "text": "[ĐIỀN: NƯỚC VÀ VÙNG ĐẶT KHO TỆP]"
        }
       ]
      }
@@ -2008,7 +2106,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "row",
     "title": [
      {
-      "text": "[NHÀ CUNG CẤP MÁY CHỦ API]"
+      "text": "[ĐIỀN: NHÀ CUNG CẤP MÁY CHỦ CHẠY API]"
      }
     ],
     "fields": [
@@ -2032,7 +2130,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Nơi đặt dữ liệu",
       "spans": [
        {
-        "text": "[VỊ TRÍ MÁY CHỦ API]"
+        "text": "[ĐIỀN: NƯỚC VÀ VÙNG ĐẶT MÁY CHỦ API]"
        }
       ]
      }
@@ -2042,7 +2140,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "row",
     "title": [
      {
-      "text": "[NHÀ CUNG CẤP EMAIL]"
+      "text": "Google LLC (Gmail SMTP) [KIỂM TRA: đổi nếu bản chính thức dùng dịch vụ email khác]"
      }
     ],
     "fields": [
@@ -2066,7 +2164,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Nơi đặt dữ liệu",
       "spans": [
        {
-        "text": "[VỊ TRÍ NHÀ CUNG CẤP EMAIL]"
+        "text": "Hoa Kỳ và các nơi khác theo hạ tầng của Google"
        }
       ]
      }
@@ -2144,7 +2242,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Chúng tôi yêu cầu các bên này chỉ xử lý dữ liệu để cung cấp dịch vụ cho chúng tôi, và bảo vệ dữ liệu ở mức không thấp hơn chính sách này."
+      "text": "Các bên này xử lý dữ liệu theo điều khoản dịch vụ và chính sách bảo mật của chính họ. Chúng tôi chỉ gửi cho họ phần dữ liệu cần thiết để dịch vụ chạy."
      }
     ]
    },
@@ -2251,7 +2349,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Nếu [TÊN DOANH NGHIỆP] sáp nhập, bị mua lại, hoặc chuyển giao ứng dụng cho một doanh nghiệp khác, dữ liệu của bạn có thể được chuyển cho bên nhận. Khi đó:"
+      "text": "Nếu bên vận hành chuyển giao ứng dụng cho một cá nhân hoặc tổ chức khác, dữ liệu của bạn có thể được chuyển cho bên nhận. Khi đó:"
      }
     ]
    },
@@ -2357,7 +2455,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Khi đồng ý với chính sách này, bạn đồng ý cho việc chuyển dữ liệu nói trên. Chúng tôi lập hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài và thực hiện các thủ tục với cơ quan có thẩm quyền theo Luật Bảo vệ dữ liệu cá nhân và Nghị định 356/2025/NĐ-CP."
+      "text": "Khi đồng ý với chính sách này, bạn đồng ý cho việc chuyển dữ liệu nói trên (mục 3.9). Chúng tôi lập hồ sơ đánh giá tác động chuyển dữ liệu cá nhân ra nước ngoài và gửi cơ quan chuyên trách bảo vệ dữ liệu cá nhân trong 60 ngày kể từ lần chuyển đầu tiên, theo Điều 20 Luật Bảo vệ dữ liệu cá nhân. [KIỂM TRA: chỉ giữ câu này sau khi đã lập và nộp hồ sơ, hoặc đã xác nhận được miễn. Điều 38 Luật 91/2025 không miễn hồ sơ này cho hộ kinh doanh, doanh nghiệp siêu nhỏ.]"
      }
     ]
    },
@@ -2365,7 +2463,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Chúng tôi cũng thực hiện nghĩa vụ lưu trữ dữ liệu tại Việt Nam khi pháp luật về an ninh mạng yêu cầu."
+      "text": "Khi pháp luật về an ninh mạng yêu cầu lưu dữ liệu tại Việt Nam, chúng tôi sẽ thực hiện. [KIỂM TRA: Luật An ninh mạng 116/2025 và Nghị định 333/2026 chưa được đối chiếu với trường hợp của Clover.]"
      }
     ]
    },
@@ -2428,7 +2526,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
         "bold": true
        },
        {
-        "text": ", nội dung và tệp ảnh, video của bài đã xóa vẫn được giữ trên máy chủ cho tới khi bạn xóa tài khoản. Bạn có thể yêu cầu xóa hẳn qua [EMAIL BẢO VỆ DỮ LIỆU]"
+        "text": ", nội dung và tệp ảnh, video của bài đã xóa vẫn được giữ trên máy chủ cho tới khi bạn xóa tài khoản. Bạn có thể yêu cầu xóa hẳn qua [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]"
        }
       ]
      }
@@ -2597,7 +2695,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Giữ đến khi",
       "spans": [
        {
-        "text": "[THỜI HẠN GIỮ BÁO CÁO] kể từ khi xử lý xong, kể cả khi bạn đã xóa tài khoản. Lý do: giải quyết khiếu nại, phòng chống tái phạm, trả lời yêu cầu của cơ quan có thẩm quyền"
+        "text": "Tối đa 12 tháng kể từ khi xử lý xong, kể cả khi bạn đã xóa tài khoản. Việc xóa hiện làm thủ công. Lý do: giải quyết khiếu nại, phòng chống tái phạm, trả lời yêu cầu của cơ quan có thẩm quyền"
        }
       ]
      }
@@ -2651,9 +2749,17 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Giữ đến khi",
       "spans": [
        {
-        "text": "Dữ liệu đã xóa còn trong bản sao lưu tới khi bản đó hết hạn, tối đa [THỜI HẠN SAO LƯU]. Bản sao lưu chỉ dùng để khôi phục khi có sự cố"
+        "text": "Dữ liệu đã xóa còn trong bản sao lưu tới khi bản đó hết hạn, tối đa 7 ngày. Bản sao lưu chỉ dùng để khôi phục khi có sự cố"
        }
       ]
+     }
+    ]
+   },
+   {
+    "type": "p",
+    "spans": [
+     {
+      "text": "[KIỂM TRA: (1) 12 tháng là mức kế hoạch E2 đề xuất. Code chưa có tác vụ tự xóa, nên người vận hành phải xóa tay đúng hạn. (2) Supabase chỉ có sao lưu tự động ở gói trả phí, gói Pro giữ 7 ngày, gói miễn phí không có. Xác nhận gói đang dùng.]"
      }
     ]
    },
@@ -2691,7 +2797,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Kết nối giữa ứng dụng và máy chủ dùng HTTPS trong bản phát hành."
+      "text": "Kết nối giữa ứng dụng và máy chủ dùng HTTPS trong bản phát hành. [KIỂM TRA: chỉ giữ khi bản chính thức đã bật HTTPS cho API và kho tệp. Môi trường thử hiện dùng HTTP.]"
      }
     ]
    },
@@ -2820,7 +2926,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Cách làm hôm nay",
       "spans": [
        {
-        "text": "Đọc chính sách này. Hỏi thêm qua [EMAIL BẢO VỆ DỮ LIỆU]"
+        "text": "Đọc chính sách này. Hỏi thêm qua [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]"
        }
       ]
      }
@@ -2966,7 +3072,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "label": "Cách làm hôm nay",
       "spans": [
        {
-        "text": "Gửi khiếu nại tới [EMAIL BẢO VỆ DỮ LIỆU]. Bạn cũng có quyền khiếu nại tới cơ quan nhà nước hoặc khởi kiện (mục 18)"
+        "text": "Gửi khiếu nại tới [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]. Bạn cũng có quyền khiếu nại tới cơ quan nhà nước hoặc khởi kiện (mục 18)"
        }
       ]
      }
@@ -2986,7 +3092,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Gửi email tới [EMAIL BẢO VỆ DỮ LIỆU] "
+      "text": "Gửi email tới [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU] "
      },
      {
       "text": "từ email đăng ký tài khoản",
@@ -3106,7 +3212,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " mở [ĐƯỜNG DẪN XÓA TÀI KHOẢN], hoặc gửi email từ địa chỉ đăng ký tới [EMAIL BẢO VỆ DỮ LIỆU] với tiêu đề \"Yêu cầu xóa tài khoản\". Cách này dành cho cả tài khoản bị khóa không đăng nhập được. Chúng tôi xác minh và xóa thủ công trong thời hạn ở mục 12."
+      "text": " mở [ĐIỀN: ĐƯỜNG DẪN XÓA TÀI KHOẢN], hoặc gửi email từ địa chỉ đăng ký tới [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU] với tiêu đề \"Yêu cầu xóa tài khoản\". Cách này dành cho cả tài khoản bị khóa không đăng nhập được. Chúng tôi xác minh và xóa thủ công trong thời hạn ở mục 12."
      }
     ]
    },
@@ -3289,7 +3395,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Nếu một tệp không xóa được vì lỗi kỹ thuật, nó có thể còn trong kho. Bạn có thể yêu cầu kiểm tra và xóa qua [EMAIL BẢO VỆ DỮ LIỆU]."
+      "text": "Nếu một tệp không xóa được vì lỗi kỹ thuật, nó có thể còn trong kho. Bạn có thể yêu cầu kiểm tra và xóa qua [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]."
      }
     ]
    },
@@ -3360,7 +3466,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Nếu bạn là cha mẹ hoặc người giám hộ và biết một người dưới 18 tuổi đang dùng ứng dụng, hãy báo cho chúng tôi qua [EMAIL BẢO VỆ DỮ LIỆU]. Chúng tôi sẽ khóa tài khoản đó và xóa dữ liệu theo yêu cầu của bạn."
+      "text": "Nếu bạn là cha mẹ hoặc người giám hộ và biết một người dưới 18 tuổi đang dùng ứng dụng, hãy báo cho chúng tôi qua [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]. Chúng tôi sẽ khóa tài khoản đó và xóa dữ liệu theo yêu cầu của bạn."
      }
     ]
    },
@@ -3414,7 +3520,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Trang chính sách công khai tại [ĐƯỜNG DẪN CHÍNH SÁCH] không dùng cookie theo dõi."
+      "text": "Trang chính sách công khai tại [ĐIỀN: ĐƯỜNG DẪN CHÍNH SÁCH] không dùng cookie theo dõi."
      }
     ]
    },
@@ -3452,7 +3558,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Khi pháp luật yêu cầu, chúng tôi xin lại sự đồng ý của bạn."
+      "text": "Với thay đổi về dữ liệu cá nhân (loại dữ liệu mới, mục đích mới, bên nhận mới), chúng tôi xin lại sự đồng ý của bạn trước khi áp dụng. Im lặng hoặc không phản hồi không được coi là đồng ý."
      }
     ]
    },
@@ -3478,7 +3584,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [EMAIL BẢO VỆ DỮ LIỆU]"
+      "text": " [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]"
      }
     ]
    },
@@ -3491,7 +3597,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [EMAIL LIÊN HỆ]"
+      "text": " [ĐIỀN: EMAIL LIÊN HỆ]"
      }
     ]
    },
@@ -3504,7 +3610,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [TÊN DOANH NGHIỆP], [ĐỊA CHỈ]"
+      "text": " [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH], [ĐIỀN: ĐỊA CHỈ LIÊN HỆ]"
      }
     ]
    },
@@ -3576,7 +3682,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [TÊN ỨNG DỤNG]"
+      "text": " Clover"
      }
     ]
    },
@@ -3588,7 +3694,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [NGÀY HIỆU LỰC]"
+      "text": " 15/11/2026"
      }
     ]
    },
@@ -3600,7 +3706,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " 1.0"
+      "text": " 1.1"
      }
     ]
    },
@@ -3608,7 +3714,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Điều khoản này là thỏa thuận giữa bạn và [TÊN DOANH NGHIỆP] về việc dùng [TÊN ỨNG DỤNG] trên Android và iOS. Khi tạo tài khoản hoặc dùng ứng dụng, bạn đồng ý với:"
+      "text": "Điều khoản này là thỏa thuận giữa bạn và [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH] về việc dùng Clover trên Android và iOS. Khi tạo tài khoản hoặc dùng ứng dụng, bạn đồng ý với:"
      }
     ]
    },
@@ -3656,11 +3762,11 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Tên doanh nghiệp:",
+      "text": "Bên vận hành:",
       "bold": true
      },
      {
-      "text": " [TÊN DOANH NGHIỆP]"
+      "text": " [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH], là cá nhân. Chưa thành lập doanh nghiệp."
      }
     ]
    },
@@ -3669,24 +3775,11 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Địa chỉ:",
+      "text": "Địa chỉ liên hệ:",
       "bold": true
      },
      {
-      "text": " [ĐỊA CHỈ]"
-     }
-    ]
-   },
-   {
-    "type": "li",
-    "depth": 0,
-    "spans": [
-     {
-      "text": "Mã số doanh nghiệp:",
-      "bold": true
-     },
-     {
-      "text": " [MÃ SỐ DOANH NGHIỆP]"
+      "text": " [ĐIỀN: ĐỊA CHỈ LIÊN HỆ]"
      }
     ]
    },
@@ -3699,7 +3792,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [EMAIL LIÊN HỆ]"
+      "text": " [ĐIỀN: EMAIL LIÊN HỆ]"
      }
     ]
    },
@@ -3711,7 +3804,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "[TÊN ỨNG DỤNG] là mạng xã hội. Bạn có thể:"
+      "text": "Clover là mạng xã hội. Bạn có thể:"
      }
     ]
    },
@@ -3942,7 +4035,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Thấy tài khoản bị dùng trái phép, hãy đổi mật khẩu ngay và báo qua [EMAIL LIÊN HỆ]."
+      "text": "Thấy tài khoản bị dùng trái phép, hãy đổi mật khẩu ngay và báo qua [ĐIỀN: EMAIL LIÊN HỆ]."
      }
     ]
    },
@@ -3982,7 +4075,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Khi đăng nội dung, bạn cho phép [TÊN DOANH NGHIỆP] lưu trữ, sao chép kỹ thuật, đổi định dạng hoặc kích thước (ví dụ tạo ảnh thu nhỏ cho video) và hiển thị nội dung đó. Quyền này:"
+      "text": "Khi đăng nội dung, bạn cho phép [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH] lưu trữ, sao chép kỹ thuật, đổi định dạng hoặc kích thước (ví dụ tạo ảnh thu nhỏ cho video) và hiển thị nội dung đó. Quyền này:"
      }
     ]
    },
@@ -4712,7 +4805,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Chúng tôi tiếp nhận khiếu nại của người dùng về nội dung vi phạm pháp luật qua chức năng Báo cáo hoặc qua [EMAIL LIÊN HỆ], và xử lý trong thời hạn pháp luật quy định."
+      "text": "Chúng tôi tiếp nhận khiếu nại của người dùng về nội dung vi phạm pháp luật qua chức năng Báo cáo hoặc qua [ĐIỀN: EMAIL LIÊN HỆ], và xử lý trong thời hạn pháp luật quy định."
      }
     ]
    },
@@ -4733,7 +4826,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "n": 1,
     "spans": [
      {
-      "text": "Gửi email tới [EMAIL LIÊN HỆ] từ địa chỉ email đăng ký, tiêu đề \"Kháng nghị\". Nêu:"
+      "text": "Gửi email tới [ĐIỀN: EMAIL LIÊN HỆ] từ địa chỉ email đăng ký, tiêu đề \"Kháng nghị\". Nêu:"
      }
     ]
    },
@@ -4923,7 +5016,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Tên, biểu tượng, giao diện và phần mềm của [TÊN ỨNG DỤNG] thuộc [TÊN DOANH NGHIỆP] hoặc bên cấp phép cho chúng tôi. Bạn được dùng ứng dụng cho mục đích cá nhân, không thương mại, theo Điều khoản này."
+      "text": "Tên, biểu tượng, giao diện và phần mềm của Clover thuộc [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH] hoặc bên cấp phép cho chúng tôi. Bạn được dùng ứng dụng cho mục đích cá nhân, không thương mại, theo Điều khoản này."
      }
     ]
    },
@@ -4935,7 +5028,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "Nếu bạn là chủ sở hữu (hoặc được ủy quyền) và cho rằng nội dung trên ứng dụng xâm phạm quyền của bạn, gửi email tới [EMAIL LIÊN HỆ], tiêu đề \"Yêu cầu gỡ nội dung xâm phạm\". Email cần có:"
+      "text": "Nếu bạn là chủ sở hữu (hoặc được ủy quyền) và cho rằng nội dung trên ứng dụng xâm phạm quyền của bạn, gửi email tới [ĐIỀN: EMAIL LIÊN HỆ], tiêu đề \"Yêu cầu gỡ nội dung xâm phạm\". Email cần có:"
      }
     ]
    },
@@ -5210,7 +5303,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "n": 2,
     "spans": [
      {
-      "text": "Khi có tranh chấp, hai bên ưu tiên thương lượng. Hãy liên hệ [EMAIL LIÊN HỆ] trước."
+      "text": "Khi có tranh chấp, hai bên ưu tiên thương lượng. Hãy liên hệ [ĐIỀN: EMAIL LIÊN HỆ] trước."
      }
     ]
    },
@@ -5302,7 +5395,16 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "depth": 0,
     "spans": [
      {
-      "text": "Nếu bạn tiếp tục dùng sau ngày có hiệu lực, bạn được coi là chấp nhận Điều khoản mới."
+      "text": "Với thay đổi liên quan tới dữ liệu cá nhân, chúng tôi xin lại sự đồng ý của bạn. Im lặng hoặc không phản hồi không được coi là đồng ý."
+     }
+    ]
+   },
+   {
+    "type": "li",
+    "depth": 0,
+    "spans": [
+     {
+      "text": "Với các thay đổi khác, nếu bạn tiếp tục dùng sau ngày có hiệu lực, bạn được coi là chấp nhận Điều khoản mới."
      }
     ]
    },
@@ -5350,7 +5452,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [EMAIL LIÊN HỆ]"
+      "text": " [ĐIỀN: EMAIL LIÊN HỆ]"
      }
     ]
    },
@@ -5363,7 +5465,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [EMAIL BẢO VỆ DỮ LIỆU]"
+      "text": " [ĐIỀN: EMAIL BẢO VỆ DỮ LIỆU]"
      }
     ]
    },
@@ -5376,7 +5478,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [TÊN DOANH NGHIỆP], [ĐỊA CHỈ]"
+      "text": " [ĐIỀN: HỌ TÊN NGƯỜI VẬN HÀNH], [ĐIỀN: ĐỊA CHỈ LIÊN HỆ]"
      }
     ]
    }
@@ -5393,7 +5495,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [TÊN ỨNG DỤNG]"
+      "text": " Clover"
      }
     ]
    },
@@ -5405,7 +5507,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " [NGÀY HIỆU LỰC]"
+      "text": " 15/11/2026"
      }
     ]
    },
@@ -5417,7 +5519,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " 1.0"
+      "text": " 1.1"
      }
     ]
    },
@@ -5425,7 +5527,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "[TÊN ỨNG DỤNG] là nơi người lớn chia sẻ, kết nối và trò chuyện. Tiêu chuẩn này nói rõ những gì không được phép. Nó áp dụng cho mọi thứ trên ứng dụng:"
+      "text": "Clover là nơi người lớn chia sẻ, kết nối và trò chuyện. Tiêu chuẩn này nói rõ những gì không được phép. Nó áp dụng cho mọi thứ trên ứng dụng:"
      }
     ]
    },
@@ -5599,7 +5701,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " gửi email tới [EMAIL LIÊN HỆ], ghi rõ \"an toàn trẻ em\"."
+      "text": " gửi email tới [ĐIỀN: EMAIL LIÊN HỆ], ghi rõ \"an toàn trẻ em\"."
      }
     ]
    },
@@ -6441,7 +6543,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
       "bold": true
      },
      {
-      "text": " gửi thêm email mô tả tới [EMAIL LIÊN HỆ]."
+      "text": " gửi thêm email mô tả tới [ĐIỀN: EMAIL LIÊN HỆ]."
      }
     ]
    },
@@ -6564,7 +6666,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "n": 6,
     "spans": [
      {
-      "text": "Hiện ứng dụng chưa tự gửi thông báo kết quả cho người báo cáo hay người bị báo cáo. Bạn có thể hỏi kết quả qua [EMAIL LIÊN HỆ]."
+      "text": "Hiện ứng dụng chưa tự gửi thông báo kết quả cho người báo cáo hay người bị báo cáo. Bạn có thể hỏi kết quả qua [ĐIỀN: EMAIL LIÊN HỆ]."
      }
     ]
    },
@@ -6668,7 +6770,7 @@ export const LEGAL_DOCS: Record<LegalDocKey, LegalDoc> = {
     "type": "p",
     "spans": [
      {
-      "text": "[EMAIL LIÊN HỆ]"
+      "text": "[ĐIỀN: EMAIL LIÊN HỆ]"
      }
     ]
    }

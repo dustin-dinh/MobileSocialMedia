@@ -256,7 +256,7 @@ export class StoriesService {
             this.lastReactionPushAt.set(storyId, now);
             void this.notificationsService.pushToUser(
                 story.authorId,
-                'MobileSocialMedia',
+                'Clover',
                 'Story của bạn có cảm xúc mới',
                 { type: 'STORY_REACTION', storyId },
             );

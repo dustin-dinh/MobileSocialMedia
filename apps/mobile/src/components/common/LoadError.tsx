@@ -2,8 +2,10 @@ import { StyleSheet, View } from 'react-native';
 
 import { clayColors } from '../../theme/colors';
 import { claySpacing } from '../../theme/spacing';
+import { ClayIcon } from '../icons/ClayIcon';
 import { ClayButton } from '../ui/ClayButton';
 import { ClayText } from '../ui/ClayText';
+import { themed } from '../../theme/themed';
 
 type LoadErrorProps = {
   message?: string;
@@ -11,15 +13,22 @@ type LoadErrorProps = {
   title?: string;
 };
 
-/** Full-area error state for a screen whose first load failed, or whose target is gone. */
+/**
+ * Full-area error state for a screen whose first load failed, or whose target
+ * is gone. Same build as `EmptyState` (mark in a tinted circle, title, one
+ * line, one action) in the negative pair, so the two read as one family.
+ */
 export function LoadError({
   message = 'Kiểm tra kết nối mạng rồi thử lại.',
   onRetry,
   title = 'Không tải được nội dung',
 }: LoadErrorProps) {
   return (
-    <View style={styles.container}>
-      <ClayText style={styles.title} variant="heading">
+    <View accessibilityRole="alert" style={styles.container}>
+      <View style={styles.badge}>
+        <ClayIcon color={clayColors.error} name="WarningCircle" size={24} />
+      </View>
+      <ClayText level={2} style={styles.title} variant="heading">
         {title}
       </ClayText>
       <ClayText style={styles.message} variant="body">
@@ -29,7 +38,6 @@ export function LoadError({
         <ClayButton
           accessibilityLabel="Thử tải lại"
           onPress={onRetry}
-          size="sm"
           style={styles.button}
           title="Thử lại"
           variant="secondary"
@@ -39,22 +47,32 @@ export function LoadError({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
+  badge: {
+    alignItems: 'center',
+    backgroundColor: clayColors.errorBg,
+    borderRadius: 32,
+    height: 64,
+    justifyContent: 'center',
+    marginBottom: claySpacing.base,
+    width: 64,
+  },
   button: {
     marginTop: claySpacing.base,
   },
-  // The error sits where the content would have started, on the page margin.
   container: {
-    alignItems: 'flex-start',
+    alignItems: 'center',
     flex: 1,
-    paddingHorizontal: claySpacing.base,
-    paddingTop: claySpacing.xl,
+    paddingHorizontal: claySpacing.xl,
+    paddingVertical: claySpacing.xxxl,
   },
   message: {
     color: clayColors.textSecondary,
     marginTop: claySpacing.xs,
+    maxWidth: 320,
+    textAlign: 'center',
   },
   title: {
-    color: clayColors.text,
+    textAlign: 'center',
   },
-});
+}));

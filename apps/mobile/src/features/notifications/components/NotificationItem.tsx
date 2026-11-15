@@ -7,13 +7,16 @@ import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayButton } from '../../../components/ui/ClayButton';
 import { ClayText } from '../../../components/ui/ClayText';
 import { clayColors } from '../../../theme/colors';
+import { isHovered, useLayout } from '../../../theme/layout';
 import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { fontFamilies, tabularNums } from '../../../theme/typography';
 import { formatTimeAgo } from '../../../utils/formatTimeAgo';
 import type { AppNotification, NotificationType } from '../types';
+import { themed } from '../../../theme/themed';
 
-const AVATAR_SIZE = 40;
-const GLYPH_SIZE = 18;
+const AVATAR_SIZE = 44;
+const GLYPH_SIZE = 20;
+const THUMBNAIL_SIZE = 48;
 
 const ACTION_TEXT: Record<NotificationType, string> = {
   COMMENT: 'đã bình luận về bài viết của bạn.',
@@ -26,69 +29,84 @@ const ACTION_TEXT: Record<NotificationType, string> = {
   REPOST: 'đã đăng lại bài viết của bạn.',
 };
 
-/**
- * The small glyph on the actor's avatar says what happened. A like carries the
- * brand hue (a like is one of its small marks); every other kind is ink.
- */
-function TypeGlyph({ type }: { type: NotificationType }) {
-  const icon =
-    type === 'LIKE'
-      ? 'Heart'
-      : type === 'REPOST'
-        ? 'Repeat'
-        : type === 'FOLLOW' || type === 'FOLLOW_REQUEST' || type === 'FOLLOW_ACCEPT'
-          ? 'User'
-          : 'ChatCircle';
+/** The mark on the avatar says what happened: a like is the brand hue, talk is the accent, a follow is ink. */
+const GLYPHS = themed<Record<NotificationType, { color: string; icon: string; filled: boolean }>>(() => ({
+  COMMENT: { color: clayColors.accent, filled: false, icon: 'ChatCircle' },
+  FOLLOW: { color: clayColors.text, filled: true, icon: 'User' },
+  FOLLOW_ACCEPT: { color: clayColors.text, filled: true, icon: 'User' },
+  FOLLOW_REQUEST: { color: clayColors.text, filled: true, icon: 'User' },
+  LIKE: { color: clayColors.liked, filled: true, icon: 'Heart' },
+  MENTION: { color: clayColors.accent, filled: false, icon: 'ChatCircle' },
+  REPLY: { color: clayColors.accent, filled: false, icon: 'ChatCircle' },
+  REPOST: { color: clayColors.success, filled: false, icon: 'Repeat' },
+}));
+
+function TypeGlyph({ ringColor, type }: { ringColor: string; type: NotificationType }) {
+  const glyph = GLYPHS[type];
 
   return (
-    <View style={[styles.glyph, { backgroundColor: type === 'LIKE' ? clayColors.liked : clayColors.text }]}>
-      {/* Filled shapes read at 10px; a filled speech bubble or arrows do not, so those stay outlined. */}
+    <View style={[styles.glyph, { backgroundColor: glyph.color, borderColor: ringColor }]}>
+      {/* Filled shapes read at 12px; a filled speech bubble or arrows do not, so those stay outlined. */}
       <ClayIcon
-        color={clayColors.onPrimary}
-        name={icon}
-        size={10}
-        weight={icon === 'Heart' || icon === 'User' ? 'fill' : 'bold'}
+        // The inverse of the fill: white on the light theme, the dark surface on the lighter dark-theme hues.
+        color={clayColors.surface}
+        name={glyph.icon}
+        size={12}
+        weight={glyph.filled ? 'fill' : 'bold'}
       />
     </View>
   );
 }
 
 export type NotificationItemProps = {
+  /** First and last row of its time section: they carry the block's corners. */
+  first?: boolean;
   isFollowPending?: boolean;
+  last?: boolean;
   notification: AppNotification;
   onPressItem: (notification: AppNotification) => void;
   onToggleFollowBack: (notification: AppNotification) => void;
 };
 
 /**
- * One notification: the actor's avatar with a type glyph, what they did and
- * when, then the post it is about or a follow-back button. Unread rows are
- * marked by weight and a small brand-hue dot, never by a coloured fill.
+ * One notification: the actor's avatar with a type mark, what they did and
+ * when, then the post it is about or a follow-back button. Rows of one time
+ * section sit in one white block; an unread row is tinted and its name is bold.
  */
 export const NotificationItem = memo(function NotificationItem({
+  first = true,
   isFollowPending = false,
+  last = true,
   notification,
   onPressItem,
   onToggleFollowBack,
 }: NotificationItemProps) {
+  const { isDesktop } = useLayout();
   const actorName = notification.actor.displayName?.trim() || notification.actor.username;
   const isUnread = !notification.isRead;
   const hasCommentText = notification.type === 'COMMENT' && Boolean(notification.commentText);
+  const restTone = isUnread ? clayColors.primarySoft : clayColors.surface;
 
   return (
-    <Pressable
-      accessibilityLabel={`Thông báo từ ${actorName}`}
-      accessibilityRole="button"
-      onPress={() => onPressItem(notification)}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
-    >
-      <View style={styles.avatar}>
-        <UserAvatar avatarUrl={notification.actor.avatarUrl} name={actorName} size={AVATAR_SIZE} />
-        <TypeGlyph type={notification.type} />
-      </View>
+    <View style={[styles.block, !isDesktop && styles.blockInset, first && styles.blockFirst, last && styles.blockLast]}>
+      <Pressable
+        accessibilityLabel={`Thông báo từ ${actorName}${isUnread ? ', chưa đọc' : ''}`}
+        accessibilityRole="button"
+        onPress={() => onPressItem(notification)}
+        style={(state) => [
+          styles.row,
+          !first && styles.rowRule,
+          { backgroundColor: restTone },
+          (state.pressed || isHovered(state)) && {
+            backgroundColor: isUnread ? clayColors.primaryTrack : clayColors.surfaceWell,
+          },
+        ]}
+      >
+        <View style={styles.avatar}>
+          <UserAvatar avatarUrl={notification.actor.avatarUrl} name={actorName} size={AVATAR_SIZE} />
+          <TypeGlyph ringColor={restTone} type={notification.type} />
+        </View>
 
-      {/* The rule starts at the text column, so the avatars keep one clean edge. */}
-      <View style={styles.body}>
         <View style={styles.content}>
           <ClayText numberOfLines={3} style={[styles.description, isUnread && styles.descriptionUnread]}>
             <ClayText style={[styles.actorName, isUnread && styles.actorNameUnread]}>{actorName}</ClayText>{' '}
@@ -103,7 +121,7 @@ export const NotificationItem = memo(function NotificationItem({
               “{notification.postPreview}”
             </ClayText>
           ) : null}
-          <ClayText style={styles.time} variant="meta">
+          <ClayText style={[styles.time, isUnread && styles.timeUnread]} variant="meta">
             {formatTimeAgo(notification.createdAt)}
           </ClayText>
         </View>
@@ -117,49 +135,56 @@ export const NotificationItem = memo(function NotificationItem({
             isLoading={isFollowPending}
             onPress={() => onToggleFollowBack(notification)}
             size="sm"
+            style={styles.trailing}
             title={notification.isFollowingBack ? 'Đang theo dõi' : 'Theo dõi lại'}
-            variant={notification.isFollowingBack ? 'secondary' : 'tonal'}
+            variant={notification.isFollowingBack ? 'secondary' : 'primary'}
           />
         ) : notification.postImageUrl ? (
           <Image
             cachePolicy="memory-disk"
             contentFit="cover"
             source={{ uri: notification.postImageUrl }}
-            style={styles.thumbnail}
+            style={[styles.thumbnail, styles.trailing]}
           />
         ) : null}
-
-        {/* A fixed slot, so the follow buttons and thumbnails end on one right edge. */}
-        <View style={styles.dotSlot}>{isUnread ? <View style={styles.dot} /> : null}</View>
-      </View>
-    </Pressable>
+      </Pressable>
+    </View>
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   actorName: {
     color: clayColors.text,
     fontFamily: fontFamilies.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
   },
   actorNameUnread: {
     fontFamily: fontFamilies.bold,
   },
   avatar: {
     height: AVATAR_SIZE,
-    marginTop: claySpacing.md,
     width: AVATAR_SIZE,
   },
-  body: {
-    alignItems: 'center',
-    borderBottomColor: clayColors.rule,
+  // The block: rows of one section share its white face, its edge and its corners.
+  block: {
+    backgroundColor: clayColors.surface,
+    borderColor: clayColors.border,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    overflow: 'hidden',
+  },
+  blockFirst: {
+    borderTopLeftRadius: clayRadii.card,
+    borderTopRightRadius: clayRadii.card,
+    borderTopWidth: 1,
+  },
+  // Phones: inset by the page gutter. Desktop: the column is the inset.
+  blockInset: {
+    marginHorizontal: clayDimensions.gutter,
+  },
+  blockLast: {
+    borderBottomLeftRadius: clayRadii.card,
+    borderBottomRightRadius: clayRadii.card,
     borderBottomWidth: 1,
-    flex: 1,
-    flexDirection: 'row',
-    gap: claySpacing.md,
-    paddingRight: clayDimensions.gutter,
-    paddingVertical: claySpacing.md,
   },
   content: {
     flex: 1,
@@ -167,33 +192,22 @@ const styles = StyleSheet.create({
   description: {
     color: clayColors.textSecondary,
     fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 22,
   },
   descriptionUnread: {
     color: clayColors.text,
   },
-  dot: {
-    backgroundColor: clayColors.primary,
-    borderRadius: 4,
-    height: 8,
-    width: 8,
-  },
-  dotSlot: {
-    alignItems: 'center',
-    width: 8,
-  },
   glyph: {
     alignItems: 'center',
-    borderColor: clayColors.surface,
     borderRadius: GLYPH_SIZE / 2,
     borderWidth: 2,
-    bottom: -3,
-    height: GLYPH_SIZE,
+    bottom: -4,
+    height: GLYPH_SIZE + 4,
     justifyContent: 'center',
     position: 'absolute',
-    right: -3,
-    width: GLYPH_SIZE,
+    right: -4,
+    width: GLYPH_SIZE + 4,
   },
   quote: {
     color: clayColors.textSecondary,
@@ -202,23 +216,31 @@ const styles = StyleSheet.create({
   },
   row: {
     alignItems: 'flex-start',
-    backgroundColor: clayColors.surface,
     flexDirection: 'row',
     gap: claySpacing.md,
-    paddingLeft: clayDimensions.gutter,
+    padding: claySpacing.base,
   },
-  rowPressed: {
-    backgroundColor: clayColors.surfaceWell,
+  rowRule: {
+    borderTopColor: clayColors.rule,
+    borderTopWidth: 1,
   },
   thumbnail: {
     backgroundColor: clayColors.surfaceWell,
-    borderRadius: clayRadii.media,
-    height: 44,
-    width: 44,
+    borderRadius: clayRadii.small,
+    height: THUMBNAIL_SIZE,
+    width: THUMBNAIL_SIZE,
   },
   time: {
     ...tabularNums,
     color: clayColors.caption,
     marginTop: claySpacing.xs,
   },
-});
+  timeUnread: {
+    color: clayColors.primaryText,
+    fontFamily: fontFamilies.medium,
+  },
+  // The action or the picture sits in the middle of the row's height, on one right edge.
+  trailing: {
+    alignSelf: 'center',
+  },
+}));

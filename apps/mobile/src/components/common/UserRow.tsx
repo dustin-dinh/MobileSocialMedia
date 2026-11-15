@@ -6,12 +6,14 @@ import { useAuthSession } from '../../features/auth/authSession';
 import { feedEvents } from '../../features/feed/feedEvents';
 import { followApi } from '../../services/followApi';
 import { clayColors } from '../../theme/colors';
+import { isHovered } from '../../theme/layout';
 import { clayDimensions, claySpacing } from '../../theme/spacing';
 import { ClayButton } from '../ui/ClayButton';
 import { fontFamilies } from '../../theme/typography';
 import { ClayText } from '../ui/ClayText';
 import { showToast } from './toast';
 import { UserAvatar } from './UserAvatar';
+import { themed } from '../../theme/themed';
 
 export type UserRowUser = {
   avatarUrl: string | null;
@@ -74,14 +76,14 @@ export const UserRow = memo(function UserRow({ onPress, right, subtitle, user }:
       accessibilityRole="button"
       disabled={!onPress}
       onPress={() => onPress?.(user.id)}
-      style={styles.container}
+      style={(state) => [styles.container, (state.pressed || isHovered(state)) && styles.active]}
     >
       <UserAvatar avatarUrl={user.avatarUrl} name={name} />
       <View style={styles.text}>
         <ClayText numberOfLines={1} style={styles.name} variant="caption">
           {name}
         </ClayText>
-        <ClayText numberOfLines={1} style={styles.subtitle} variant="meta">
+        <ClayText numberOfLines={1} variant="caption" weight="regular">
           {subtitle ?? user.subtitle ?? `@${user.username}`}
         </ClayText>
       </View>
@@ -101,12 +103,16 @@ export const UserRow = memo(function UserRow({ onPress, right, subtitle, user }:
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
+  // Under a pointer or a finger.
+  active: {
+    backgroundColor: clayColors.surfaceWell,
+  },
   container: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: claySpacing.md,
-    minHeight: clayDimensions.minTouchTarget + 16,
+    minHeight: clayDimensions.minTouchTarget + 20,
     paddingHorizontal: claySpacing.base,
     paddingVertical: claySpacing.sm,
   },
@@ -116,10 +122,8 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
   },
-  subtitle: {
-    color: clayColors.caption,
-  },
   text: {
     flex: 1,
+    gap: 2,
   },
-});
+}));

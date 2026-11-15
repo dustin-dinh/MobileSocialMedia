@@ -89,7 +89,7 @@ const REGISTER_BIRTH_DATE_ERRORS = {
   future: 'Ngày sinh không thể ở tương lai.',
   invalid: 'Nhập ngày sinh theo dạng NN/TT/NNNN, ví dụ 05/09/1998.',
   missing: 'Nhập ngày sinh của bạn.',
-  underage: 'Bạn cần từ 18 tuổi trở lên để dùng Mobile Social.',
+  underage: 'Bạn cần từ 18 tuổi trở lên để dùng Clover.',
 } as const;
 
 export type ForgotPasswordFormValues = {

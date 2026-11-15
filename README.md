@@ -1,4 +1,4 @@
-# MobileSocialMedia
+# Clover
 
 Mạng xã hội trên di động: ứng dụng Expo / React Native (`apps/mobile`) và backend NestJS + Prisma + Supabase (`apps/api`).
 

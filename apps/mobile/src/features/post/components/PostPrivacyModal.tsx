@@ -1,18 +1,13 @@
-import React from 'react';
-import {
-  Modal,
-  Pressable,
-  StyleSheet,
-  View,
-} from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ClaySurface } from '../../../components/ui/ClaySurface';
-import { ClayText } from '../../../components/ui/ClayText';
+import { Pressable, StyleSheet, View } from 'react-native';
+
 import { ClayIcon } from '../../../components/icons/ClayIcon';
+import { ClayText } from '../../../components/ui/ClayText';
 import { clayColors } from '../../../theme/colors';
-import { fontFamilies } from '../../../theme/typography';
-import { clayRadii, clayDimensions } from '../../../theme/spacing';
+import { isHovered } from '../../../theme/layout';
+import { clayRadii, claySpacing } from '../../../theme/spacing';
 import type { PostPrivacy } from '../../feed/types';
+import { PostSheet, SheetOption } from './PostSheet';
+import { themed } from '../../../theme/themed';
 
 export type PostPrivacyModalProps = {
   currentPrivacy: PostPrivacy;
@@ -55,112 +50,35 @@ export function PostPrivacyModal({
   onSelectPrivacy,
   visible,
 }: PostPrivacyModalProps) {
-  const insets = useSafeAreaInsets();
-
   return (
-    <Modal
-      animationType="fade"
-      onRequestClose={onClose}
-      transparent
+    <PostSheet
+      closeLabel="Đóng tuỳ chọn quyền riêng tư"
+      onClose={onClose}
+      sheetLabel="Danh sách quyền riêng tư"
+      subtitle="Quyền riêng tư quyết định phạm vi người có thể nhìn thấy nội dung của bạn."
+      title="Ai có thể xem bài viết này?"
       visible={visible}
     >
-      <Pressable
-        accessibilityLabel="Đóng tuỳ chọn quyền riêng tư"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={styles.overlay}
-      >
-        <Pressable
-          accessibilityLabel="Danh sách quyền riêng tư"
+      {PRIVACY_OPTIONS.map((option) => (
+        <SheetOption
+          accessibilityLabel={`Chọn quyền riêng tư: ${option.label}`}
+          description={option.description}
+          icon={option.icon}
+          key={option.key}
+          label={option.label}
           onPress={() => {
-            // Prevent close when tapping inside sheet
+            onSelectPrivacy(option.key);
+            onClose();
           }}
-          style={styles.sheetWrap}
-        >
-          <ClaySurface variant="modal" style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-            {/* Handle bar */}
-            <View style={styles.handleWrap}>
-              <View style={styles.handle} />
-            </View>
-
-            {/* Header */}
-            <View style={styles.header}>
-              <ClayText variant="heading" style={styles.title}>
-                Ai có thể xem bài viết này?
-              </ClayText>
-              <ClayText variant="caption" style={styles.subtitle}>
-                Quyền riêng tư quyết định phạm vi người có thể nhìn thấy nội dung của bạn.
-              </ClayText>
-            </View>
-
-            {/* Options list */}
-            <View style={styles.optionsList}>
-              {PRIVACY_OPTIONS.map((option) => {
-                const isSelected = option.key === currentPrivacy;
-
-                return (
-                  <Pressable
-                    accessibilityLabel={`Chọn quyền riêng tư: ${option.label}`}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    key={option.key}
-                    onPress={() => {
-                      onSelectPrivacy(option.key);
-                      onClose();
-                    }}
-                    style={({ pressed }) => [
-                      styles.optionRow,
-                      pressed && styles.optionRowPressed,
-                      isSelected && styles.optionRowSelected,
-                    ]}
-                  >
-                    <View style={styles.iconWrap}>
-                      <ClayIcon
-                        color={isSelected ? clayColors.primaryInk : clayColors.text}
-                        name={option.icon}
-                        size={20}
-                        weight="regular"
-                      />
-                    </View>
-
-                    <View style={styles.optionTextWrap}>
-                      <ClayText
-                        variant="body"
-                        style={[
-                          styles.optionLabel,
-                          isSelected && styles.optionLabelSelected,
-                        ]}
-                      >
-                        {option.label}
-                      </ClayText>
-                      <ClayText variant="caption" style={styles.optionDescription}>
-                        {option.description}
-                      </ClayText>
-                    </View>
-
-                    {isSelected && (
-                      <View style={styles.checkWrap}>
-                        <ClayIcon
-                          color={clayColors.primary}
-                          name="Check"
-                          size={18}
-                          weight="bold"
-                        />
-                      </View>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
-          </ClaySurface>
-        </Pressable>
-      </Pressable>
-    </Modal>
+          selected={option.key === currentPrivacy}
+        />
+      ))}
+    </PostSheet>
   );
 }
 
 /**
- * Reusable Privacy Pill/Chip for displaying and changing privacy.
+ * The audience of a post as a small pill; with `onPress` it opens the audience sheet.
  */
 export function PrivacyPill({
   onPress,
@@ -176,122 +94,43 @@ export function PrivacyPill({
       accessibilityLabel={`Quyền riêng tư hiện tại: ${meta.label}. Bấm để thay đổi.`}
       accessibilityRole="button"
       disabled={!onPress}
+      // 32px tall: the slop brings the touch area to 44.
       hitSlop={6}
       onPress={onPress}
-      style={[styles.pill, !onPress && styles.pillStatic]}
+      style={(state) => [styles.pill, (state.pressed || isHovered(state)) && styles.pillPressed]}
     >
-      <ClayIcon
-        color={clayColors.caption}
-        name={meta.icon}
-        size={13}
-        weight="bold"
-      />
-      <ClayText variant="caption" style={styles.pillText}>
+      <ClayIcon color={clayColors.textSecondary} name={meta.icon} size={16} />
+      <ClayText style={styles.pillText} variant="caption">
         {meta.label}
       </ClayText>
-      {Boolean(onPress) && (
+      {onPress ? (
+        // The icon set has no down caret here: the left one, turned.
         <View style={styles.pillCaret}>
-          <ClayIcon color={clayColors.caption} name="CaretLeft" size={12} weight="bold" />
+          <ClayIcon color={clayColors.textSecondary} name="CaretLeft" size={16} />
         </View>
-      )}
+      ) : null}
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  checkWrap: {
-    alignItems: 'center',
-    height: clayDimensions.minTouchTarget,
-    justifyContent: 'center',
-    width: clayDimensions.minTouchTarget,
-  },
-  handle: {
-    backgroundColor: clayColors.control,
-    borderRadius: clayRadii.pill,
-    height: 4,
-    width: 36,
-  },
-  handleWrap: {
-    alignItems: 'center',
-    paddingVertical: 10,
-  },
-  header: {
-    marginBottom: 8,
-    paddingHorizontal: clayDimensions.gutter,
-  },
-  iconWrap: {
-    alignItems: 'center',
-    marginRight: 16,
-    width: 24,
-  },
-  optionDescription: {
-    color: clayColors.caption,
-    marginTop: 2,
-  },
-  optionLabel: {
-    color: clayColors.text,
-  },
-  optionLabelSelected: {
-    color: clayColors.primaryInk,
-    fontFamily: fontFamilies.semiBold,
-  },
-  optionRowPressed: {
-    backgroundColor: clayColors.surfaceWell,
-  },
-  optionRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    minHeight: 56,
-    paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: 8,
-  },
-  optionRowSelected: {
-    backgroundColor: clayColors.primarySoft,
-  },
-  optionTextWrap: {
-    flex: 1,
-  },
-  optionsList: {
-    paddingBottom: 8,
-  },
-  overlay: {
-    backgroundColor: 'rgba(20, 12, 16, 0.4)',
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
+const styles = themed(() => StyleSheet.create({
   pill: {
     alignItems: 'center',
     backgroundColor: clayColors.surfaceWell,
     borderRadius: clayRadii.pill,
     flexDirection: 'row',
-    gap: 5,
-    minHeight: 28,
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    gap: claySpacing.xs,
+    minHeight: 32,
+    paddingHorizontal: claySpacing.md,
   },
   pillCaret: {
+    marginRight: -claySpacing.xs,
     transform: [{ rotate: '-90deg' }],
   },
-  pillStatic: {
-    paddingRight: 8,
+  pillPressed: {
+    backgroundColor: clayColors.border,
   },
   pillText: {
-    color: clayColors.caption,
+    color: clayColors.textSecondary,
   },
-  sheet: {
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderTopLeftRadius: clayRadii.modal,
-    borderTopRightRadius: clayRadii.modal,
-  },
-  sheetWrap: {
-    width: '100%',
-  },
-  subtitle: {
-    color: clayColors.caption,
-    marginTop: 4,
-  },
-  title: {
-    color: clayColors.text,
-  },
-});
+}));

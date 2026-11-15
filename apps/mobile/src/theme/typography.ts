@@ -1,5 +1,6 @@
 import { TextStyle } from 'react-native';
 import { clayColors } from './colors';
+import { themed } from './themed';
 
 /**
  * Be Vietnam Pro: a grotesk drawn for Vietnamese, so every diacritic stacks
@@ -20,10 +21,21 @@ export const fontFamilies = {
 export const tabularNums: TextStyle = { fontVariant: ['tabular-nums'] };
 
 /**
- * The scale: 12 / 13 / 14 / 15 / 16 / 22. Screen titles 22, names and section
- * titles 16, post text 15, interface text 14, meta 12-13.
+ * The scale (design v2): 12 / 13 / 14 / 15 / 17 / 22 / 28. `display` is the large
+ * title of a tab-root screen and of hero moments, `title` a screen title, `heading`
+ * names and section titles, `body` post text, `caption` and `meta` the small print.
  */
-export const clayTypography: Record<'title' | 'heading' | 'body' | 'caption' | 'meta' | 'button', TextStyle> = {
+export const clayTypography = themed<Record<
+  'display' | 'title' | 'heading' | 'body' | 'caption' | 'meta' | 'button',
+  TextStyle
+>>(() => ({
+  display: {
+    fontFamily: fontFamilies.bold,
+    fontSize: 28,
+    lineHeight: 34,
+    color: clayColors.text,
+    letterSpacing: -0.6,
+  },
   title: {
     fontFamily: fontFamilies.bold,
     fontSize: 22,
@@ -33,9 +45,10 @@ export const clayTypography: Record<'title' | 'heading' | 'body' | 'caption' | '
   },
   heading: {
     fontFamily: fontFamilies.semiBold,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 17,
+    lineHeight: 24,
     color: clayColors.text,
+    letterSpacing: -0.1,
   },
   body: {
     fontFamily: fontFamilies.regular,
@@ -57,8 +70,8 @@ export const clayTypography: Record<'title' | 'heading' | 'body' | 'caption' | '
   },
   button: {
     fontFamily: fontFamilies.semiBold,
-    fontSize: 14,
+    fontSize: 15,
     lineHeight: 20,
     color: clayColors.onPrimary,
   },
-};
+}));

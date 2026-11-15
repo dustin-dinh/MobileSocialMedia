@@ -12,14 +12,16 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ClayIcon } from '../../../components/icons/ClayIcon';
+import { BrandGradient } from '../../../components/ui/BrandGradient';
 import { ClayButton } from '../../../components/ui/ClayButton';
 import { ClayText } from '../../../components/ui/ClayText';
 import type { AuthStackParamList } from '../../../navigation/types';
 import { clayColors } from '../../../theme/colors';
-import { clayDimensions, claySpacing } from '../../../theme/spacing';
+import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { AuthBrand } from '../../auth/components/AuthBrand';
 import { IntroPicture } from '../components/IntroPicture';
 import { introStorage } from '../introStorage';
+import { themed } from '../../../theme/themed';
 
 type IntroScreenProps = NativeStackScreenProps<AuthStackParamList, 'Intro'>;
 
@@ -46,7 +48,7 @@ const SLIDES = [
     title: 'Reels và tin 24 giờ',
   },
   {
-    body: 'Mobile Social dành cho người từ 18 tuổi, với các lớp bảo vệ bật sẵn khi nhắn tin.',
+    body: 'Clover dành cho người từ 18 tuổi, với các lớp bảo vệ bật sẵn khi nhắn tin.',
     picture: 'safety',
     points: [
       { icon: 'Inbox', text: 'Tin nhắn từ người lạ vào mục Tin nhắn chờ' },
@@ -115,8 +117,10 @@ export function IntroScreen({ navigation }: IntroScreenProps) {
         pagingEnabled
         renderItem={({ item, index: slideIndex }) => (
           <View style={[styles.slide, { height: listHeight, width }]}>
-            {/* Fills the space above the copy with a real piece of the app. */}
-            <IntroPicture kind={item.picture} />
+            {/* The slide's one hero moment: a real piece of the app on the brand gradient. */}
+            <BrandGradient style={styles.stage}>
+              <IntroPicture kind={item.picture} style={styles.picture} />
+            </BrandGradient>
             {/* Every slide stays mounted: only the one in view is the screen's h1. */}
             <ClayText level={slideIndex === index ? 1 : 2} variant="title">
               {item.title}
@@ -163,7 +167,7 @@ export function IntroScreen({ navigation }: IntroScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   body: {
     color: clayColors.textSecondary,
     marginTop: claySpacing.sm,
@@ -225,6 +229,15 @@ const styles = StyleSheet.create({
   skipText: {
     color: clayColors.textSecondary,
   },
+  picture: {
+    marginBottom: 0,
+  },
+  stage: {
+    borderRadius: clayRadii.modal,
+    flex: 1,
+    marginBottom: claySpacing.xl,
+    padding: claySpacing.base,
+  },
   // Copy sits low, beside the button that moves it on; the picture takes the space above.
   slide: {
     justifyContent: 'flex-end',
@@ -239,4 +252,4 @@ const styles = StyleSheet.create({
     minHeight: clayDimensions.minTouchTarget,
     paddingHorizontal: clayDimensions.gutter,
   },
-});
+}));

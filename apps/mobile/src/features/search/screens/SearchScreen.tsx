@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 
 import { ListFooter } from '../../../components/common/ListFooter';
+import { LoadError } from '../../../components/common/LoadError';
 import { showToast } from '../../../components/common/toast';
 import { USE_MOCK_API } from '../../../config/runtime';
 import { useDebounce } from '../../../hooks/useDebounce';
@@ -33,13 +34,15 @@ import { SearchSkeleton } from '../components/SearchSkeleton';
 import { UserSearchCard } from '../components/UserSearchCard';
 import { searchColors, searchRadii } from '../searchTheme';
 import { clayColors } from '../../../theme/colors';
-import { clayDimensions, claySpacing } from '../../../theme/spacing';
-import { ClayButton } from '../../../components/ui/ClayButton';
+import { isHovered, useLayout } from '../../../theme/layout';
+import { clayStyles } from '../../../theme/clay';
+import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { ClayText } from '../../../components/ui/ClayText';
 import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { fontFamilies, tabularNums } from '../../../theme/typography';
 import { searchService, type TrendingHashtag, type UserSearchPage } from '../services/searchService';
 import type { SearchedUser } from '../types';
+import { themed } from '../../../theme/themed';
 
 /** Adjust a follower total by one, leaving an unknown (null) total untouched. */
 function shiftFollowersCount(count: number | null, delta: 1 | -1): number | null {
@@ -77,6 +80,9 @@ async function loadUsers(searchQuery: string, page: number): Promise<UserSearchP
 export function SearchScreen({ route }: SearchScreenProps = {}) {
   const insets = useSafeAreaInsets();
   const navigation = useAppNavigation();
+  // Desktop web: the page is the feed column, its lists are bordered blocks that answer the mouse.
+  const { feedColumn, isDesktop } = useLayout();
+  const [isFieldFocused, setIsFieldFocused] = useState(false);
 
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebounce(query, 350);
@@ -300,7 +306,7 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
 
     const hasQuery = debouncedQuery.trim().length > 0;
 
-    // Trending hashtags as figures: the tag on the left, its post count right-aligned.
+    // Trending hashtags as rows of one block: a tinted mark, the tag over its post count, a chevron.
     const trendingSection =
       !hasQuery && trending.length > 0 ? (
         <View style={styles.section}>
@@ -319,18 +325,26 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
                   setQuery(`#${item.tag}`);
                   setMode('posts');
                 }}
-                style={({ pressed }) => [
+                style={(state) => [
                   styles.trendingRow,
                   index > 0 && styles.rowRule,
-                  pressed && styles.rowPressed,
+                  (state.pressed || isHovered(state)) && styles.rowPressed,
                 ]}
               >
-                <ClayText numberOfLines={1} style={styles.trendingTag} variant="body">
-                  #{item.tag}
-                </ClayText>
-                <ClayText style={styles.trendingCount} variant="caption">
-                  {item.postsCount} bài viết
-                </ClayText>
+                <View style={styles.trendingMark}>
+                  <ClayText style={styles.trendingHash} variant="heading">
+                    #
+                  </ClayText>
+                </View>
+                <View style={styles.trendingText}>
+                  <ClayText numberOfLines={1} style={styles.trendingTag} variant="body">
+                    {item.tag}
+                  </ClayText>
+                  <ClayText style={styles.trendingCount} variant="caption">
+                    {item.postsCount} bài viết
+                  </ClayText>
+                </View>
+                <ClayIcon color={clayColors.caption} name="CaretRight" size={16} />
               </Pressable>
             ))}
           </View>
@@ -345,7 +359,7 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
     return (
       <>
         {trendingSection}
-        <View style={[styles.section, styles.sectionHeader]}>
+        <View style={[styles.section, styles.sectionHeader, styles.sectionHeaderRow]}>
           <ClayText level={2} variant="heading">
             {hasQuery ? 'Người dùng' : 'Gợi ý cho bạn'}
           </ClayText>
@@ -358,15 +372,17 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
   }, [debouncedQuery, isLoading, trending, users.length, usersTotal]);
 
   const renderItem = useCallback(
-    ({ item }: { item: SearchedUser }) => (
+    ({ index, item }: { index: number; item: SearchedUser }) => (
       <UserSearchCard
         user={item}
+        first={index === 0}
+        last={index === users.length - 1}
         isPending={pendingFollowIds.has(item.id)}
         onPressUser={(target) => navigation.openProfile(target.id)}
         onToggleFollow={handleToggleFollow}
       />
     ),
-    [handleToggleFollow, navigation, pendingFollowIds],
+    [handleToggleFollow, navigation, pendingFollowIds, users.length],
   );
 
   const renderPost = useCallback(
@@ -389,39 +405,36 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
   const usersEmpty = isLoading ? (
     <SearchSkeleton />
   ) : usersFailed ? (
-    <View style={styles.errorBlock}>
-      <ClayText style={styles.errorText} variant="body">
-        Không tải được danh sách người dùng.
-      </ClayText>
-      <ClayButton
-        accessibilityLabel="Thử tải lại danh sách người dùng"
-        onPress={() => void fetchUsers(debouncedQuery)}
-        style={styles.retryButton}
-        title="Thử lại"
-        variant="secondary"
-      />
-    </View>
-  ) : debouncedQuery.trim().length > 0 ? (
+    <LoadError message="Không tải được danh sách người dùng." onRetry={() => void fetchUsers(debouncedQuery)} />
+  ) : debouncedQuery.trim().length > 0 || users.length === 0 ? (
     <SearchEmptyState query={debouncedQuery} onClear={handleClearQuery} />
   ) : null;
 
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       {/* ── Title, search field and the users/posts switch ─────── */}
-      <View style={styles.headerContainer}>
-        <ClayText level={1} variant="title" style={styles.screenTitle}>
+      <View style={[styles.headerContainer, feedColumn, isDesktop && styles.headerDesktop]}>
+        <ClayText level={1} variant={isDesktop ? 'title' : 'display'} style={styles.screenTitle}>
           Tìm kiếm
         </ClayText>
 
-        <View style={styles.searchBar}>
-          <ClayIcon name="MagnifyingGlass" size={16} color={clayColors.caption} />
+        <View style={[styles.searchBar, isFieldFocused && styles.searchBarFocused]}>
+          <ClayIcon name="MagnifyingGlass" size={20} color={clayColors.caption} />
 
           <TextInput
             accessibilityLabel="Tìm kiếm"
             autoCapitalize="none"
             autoCorrect={false}
             clearButtonMode="never"
+            onBlur={() => setIsFieldFocused(false)}
             onChangeText={setQuery}
+            onFocus={() => setIsFieldFocused(true)}
+            // A hardware keyboard's Escape empties the field (typing already searches, so Enter has nothing left to do).
+            onKeyPress={(event) => {
+              if (event.nativeEvent.key === 'Escape') {
+                handleClearQuery();
+              }
+            }}
             onSubmitEditing={Keyboard.dismiss}
             placeholder="Tìm người dùng, bài viết, #hashtag..."
             placeholderTextColor={searchColors.placeholder}
@@ -442,7 +455,7 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
               accessibilityLabel="Xoá nội dung tìm kiếm"
               hitSlop={8}
               onPress={handleClearQuery}
-              style={styles.clearButton}
+              style={(state) => [styles.clearButton, isHovered(state) && styles.clearButtonHover]}
             >
               <ClayIcon name="X" size={16} color={clayColors.caption} />
             </Pressable>
@@ -450,7 +463,7 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
         </View>
 
         {hasQueryInput ? (
-          <View accessibilityRole="tablist" style={styles.segmented}>
+          <View accessibilityRole="tablist" style={[styles.segmented, isDesktop && styles.segmentedDesktop]}>
             {(['users', 'posts'] as const).map((item) => {
               const isActive = item === mode;
 
@@ -461,7 +474,11 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
                   accessibilityState={{ selected: isActive }}
                   key={item}
                   onPress={() => setMode(item)}
-                  style={[styles.segment, isActive && styles.segmentActive]}
+                  style={(state) => [
+                    styles.segment,
+                    isDesktop && styles.segmentDesktop,
+                    isActive ? styles.segmentActive : isHovered(state) && styles.segmentHover,
+                  ]}
                 >
                   <ClayText
                     variant="caption"
@@ -479,7 +496,7 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
       {/* ── Results ─────────────────────────────────────────────── */}
       {mode === 'posts' && hasQueryInput ? (
         <FlatList
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, feedColumn]}
           data={postList.isLoading ? [] : postList.posts}
           initialNumToRender={6}
           windowSize={7}
@@ -488,20 +505,9 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
           keyExtractor={postKey}
           ListEmptyComponent={
             postList.isLoading || isDebouncing ? (
-              <SearchSkeleton />
+              <SearchSkeleton variant="posts" />
             ) : postList.loadFailed ? (
-              <View style={styles.errorBlock}>
-                <ClayText style={styles.errorText} variant="body">
-                  Không tải được bài viết.
-                </ClayText>
-                <ClayButton
-                  accessibilityLabel="Thử tải lại bài viết"
-                  onPress={() => void postList.refresh()}
-                  style={styles.retryButton}
-                  title="Thử lại"
-                  variant="secondary"
-                />
-              </View>
+              <LoadError message="Không tải được bài viết." onRetry={() => void postList.refresh()} />
             ) : (
               <SearchEmptyState query={debouncedQuery} onClear={handleClearQuery} />
             )
@@ -518,13 +524,13 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
           onEndReached={postList.loadMore}
           onEndReachedThreshold={0.5}
           renderItem={renderPost}
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={isDesktop}
         />
       ) : (
         <FlatList
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, !isDesktop && styles.listPad, feedColumn]}
           data={isLoading ? [] : users}
-          ItemSeparatorComponent={null}
+          ItemSeparatorComponent={undefined}
           keyboardDismissMode="on-drag"
           keyboardShouldPersistTaps="handled"
           keyExtractor={keyExtractor}
@@ -532,7 +538,7 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
           maxToRenderPerBatch={6}
           windowSize={7}
           removeClippedSubviews={Platform.OS === 'android'}
-          ListEmptyComponent={usersEmpty}
+          ListEmptyComponent={usersEmpty ?? undefined}
           ListFooterComponent={
             <ListFooter
               hasItems={users.length > 0}
@@ -562,7 +568,7 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
             />
           }
           renderItem={renderItem}
-          showsVerticalScrollIndicator={false}
+          showsVerticalScrollIndicator={isDesktop}
         />
       )}
 
@@ -581,47 +587,46 @@ export function SearchScreen({ route }: SearchScreenProps = {}) {
 
 const GUTTER = clayDimensions.gutter;
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
+  // A group of rows: one white block with a faint edge.
   block: {
-    backgroundColor: searchColors.surface,
-    borderBottomColor: searchColors.border,
-    borderBottomWidth: 1,
-    borderTopColor: searchColors.border,
-    borderTopWidth: 1,
+    ...clayStyles.raisedLite,
+    overflow: 'hidden',
   },
   clearButton: {
     alignItems: 'center',
+    borderRadius: clayRadii.pill,
     justifyContent: 'center',
     marginRight: -claySpacing.md,
     minHeight: clayDimensions.minTouchTarget,
     minWidth: clayDimensions.minTouchTarget,
   },
-  errorBlock: {
-    paddingHorizontal: GUTTER,
-    paddingVertical: claySpacing.xl,
-  },
-  errorText: {
-    color: searchColors.textSecondary,
+  clearButtonHover: {
+    backgroundColor: clayColors.surfaceWell,
   },
   headerContainer: {
     backgroundColor: searchColors.background,
-    borderBottomColor: searchColors.border,
-    borderBottomWidth: 1,
     paddingBottom: claySpacing.md,
     paddingHorizontal: GUTTER,
     paddingTop: claySpacing.md,
   },
+  // Desktop web: the column is the margin, so the title block starts on its edge.
+  headerDesktop: {
+    paddingBottom: 0,
+    paddingHorizontal: 0,
+    paddingTop: claySpacing.xl,
+  },
   listContent: {
     backgroundColor: searchColors.background,
     flexGrow: 1,
-    paddingBottom: claySpacing.xl,
+    paddingBottom: claySpacing.xxl,
+  },
+  // People and trending are inset blocks on phones; on desktop the column is the margin.
+  listPad: {
+    paddingHorizontal: GUTTER,
   },
   loaderIcon: {
     marginLeft: claySpacing.sm,
-  },
-  retryButton: {
-    alignSelf: 'flex-start',
-    marginTop: claySpacing.md,
   },
   rowPressed: {
     backgroundColor: clayColors.surfaceWell,
@@ -635,9 +640,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   screenTitle: {
-    marginBottom: claySpacing.md,
+    marginBottom: claySpacing.base,
   },
-  // A white field with a 1px control edge, as every input in the app.
+  // The prominent field: tall, white, a 1px control edge that turns brand-coloured when focused.
   searchBar: {
     alignItems: 'center',
     backgroundColor: searchColors.surface,
@@ -645,42 +650,60 @@ const styles = StyleSheet.create({
     borderRadius: searchRadii.input,
     borderWidth: 1,
     flexDirection: 'row',
-    minHeight: clayDimensions.minTouchTarget,
-    paddingHorizontal: claySpacing.md,
+    minHeight: 52,
+    paddingHorizontal: claySpacing.base,
+  },
+  searchBarFocused: {
+    borderColor: clayColors.primary,
   },
   searchInput: {
     color: searchColors.text,
     flex: 1,
     fontFamily: fontFamilies.regular,
     fontSize: 15,
-    marginLeft: claySpacing.sm,
-    minHeight: clayDimensions.minTouchTarget - 2,
+    marginLeft: claySpacing.md,
+    minHeight: 50,
     paddingVertical: 0,
   },
   section: {
     paddingTop: claySpacing.xl,
   },
   sectionHeader: {
-    paddingBottom: claySpacing.sm,
-    paddingHorizontal: GUTTER,
+    paddingBottom: claySpacing.md,
+  },
+  sectionHeaderRow: {
+    alignItems: 'baseline',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
   },
   sectionSubtitle: {
+    ...tabularNums,
     fontFamily: fontFamilies.regular,
-    marginTop: 2,
   },
   // Users / posts: a segmented control as wide as the screen below 480px.
   segment: {
     alignItems: 'center',
     flex: 1,
     justifyContent: 'center',
-    minHeight: 36,
+    minHeight: 40,
   },
   segmentActive: {
     backgroundColor: clayColors.primarySoft,
     borderRadius: searchRadii.input - 2,
   },
+  // Desktop web: each option as wide as its label.
+  segmentDesktop: {
+    flex: 0,
+    flexBasis: 'auto',
+    paddingHorizontal: claySpacing.base,
+  },
+  segmentHover: {
+    backgroundColor: clayColors.surfaceWell,
+    borderRadius: searchRadii.input - 2,
+  },
   segmentText: {
     color: searchColors.textSecondary,
+    fontFamily: fontFamilies.medium,
   },
   segmentTextActive: {
     color: clayColors.primaryInk,
@@ -696,23 +719,37 @@ const styles = StyleSheet.create({
     maxWidth: 480,
     padding: 3,
   },
+  segmentedDesktop: {
+    alignSelf: 'flex-start',
+  },
   trendingCount: {
     ...tabularNums,
-    color: searchColors.caption,
     fontFamily: fontFamilies.regular,
-    textAlign: 'right',
+  },
+  trendingHash: {
+    color: clayColors.accentInk,
+  },
+  trendingMark: {
+    alignItems: 'center',
+    backgroundColor: clayColors.accentSoft,
+    borderRadius: clayRadii.control,
+    height: 36,
+    justifyContent: 'center',
+    width: 36,
   },
   trendingRow: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: claySpacing.md,
-    justifyContent: 'space-between',
-    minHeight: 48,
+    minHeight: 60,
     paddingHorizontal: GUTTER,
+    paddingVertical: claySpacing.sm,
   },
   trendingTag: {
     color: searchColors.text,
-    flexShrink: 1,
     fontFamily: fontFamilies.semiBold,
   },
-});
+  trendingText: {
+    flex: 1,
+  },
+}));

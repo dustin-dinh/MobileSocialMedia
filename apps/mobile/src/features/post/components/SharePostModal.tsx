@@ -1,24 +1,19 @@
-import React, { useState } from 'react';
-import {
-  Image,
-  Modal,
-  Pressable,
-  Share,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { useState } from 'react';
+import { Share, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
+import { Image } from 'expo-image';
 
 import { showToast } from '../../../components/common/toast';
-import { SHARE_LINKS_ENABLED } from '../../../config/links';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ClaySurface } from '../../../components/ui/ClaySurface';
+import { UserAvatar } from '../../../components/common/UserAvatar';
 import { ClayText } from '../../../components/ui/ClayText';
-import { ClayIcon } from '../../../components/icons/ClayIcon';
+import { SHARE_LINKS_ENABLED } from '../../../config/links';
 import { clayColors } from '../../../theme/colors';
+import { clayRadii, claySpacing } from '../../../theme/spacing';
 import { fontFamilies } from '../../../theme/typography';
-import { clayRadii, clayDimensions } from '../../../theme/spacing';
+import { SENSITIVE_BLUR_RADIUS } from '../../feed/components/SensitiveCover';
 import type { Post } from '../../feed/types';
+import { PostSheet, SheetOption } from './PostSheet';
+import { themed } from '../../../theme/themed';
 
 export type SharePostModalProps = {
   /** False for the viewer's own posts and for "only me" posts. */
@@ -37,7 +32,6 @@ export function SharePostModal({
   post,
   visible,
 }: SharePostModalProps) {
-  const insets = useSafeAreaInsets();
   const [copied, setCopied] = useState(false);
 
   // Uses the app's own scheme (see `scheme` in app.json): there is no web
@@ -86,312 +80,119 @@ export function SharePostModal({
     onToggleRepost?.();
   };
 
-  const authorInitials = (post.author.displayName ?? post.author.username)
-    .split(' ')
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
-  const firstMedia = post.media.length > 0 ? post.media[0] : null;
+  const displayName = post.author.displayName ?? post.author.username;
+  const firstMedia = post.media[0];
+  // A video is previewed by its poster; without one there is no picture to show.
+  const previewUri = firstMedia?.type === 'VIDEO' ? firstMedia.thumbnailUrl : firstMedia?.url;
+  const hasText = post.content.trim().length > 0;
 
   return (
-    <Modal
-      animationType="fade"
-      onRequestClose={onClose}
-      transparent
+    <PostSheet
+      closeLabel="Đóng bảng chia sẻ bài viết"
+      onClose={onClose}
+      sheetLabel="Bảng chia sẻ bài viết"
+      title="Chia sẻ bài viết"
       visible={visible}
     >
-      <Pressable
-        accessibilityLabel="Đóng bảng chia sẻ bài viết"
-        accessibilityRole="button"
-        onPress={onClose}
-        style={styles.overlay}
-      >
-        <Pressable
-          accessibilityLabel="Bảng chia sẻ bài viết"
-          onPress={() => {
-            // Prevent close
-          }}
-          style={styles.sheetWrap}
-        >
-          <ClaySurface variant="modal" style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) }]}>
-            {/* Handle bar */}
-            <View style={styles.handleWrap}>
-              <View style={styles.handle} />
-            </View>
+      {/* What is being shared: author, the first lines, the first picture. */}
+      <View style={styles.preview}>
+        <View style={styles.previewText}>
+          <View style={styles.previewAuthor}>
+            <UserAvatar avatarUrl={post.author.avatarUrl} name={displayName} size={24} />
+            <ClayText numberOfLines={1} style={styles.previewName} variant="caption">
+              {displayName}
+            </ClayText>
+          </View>
+          <ClayText numberOfLines={2} style={styles.previewContent} variant="caption">
+            {hasText ? post.content.trim() : `@${post.author.username}`}
+          </ClayText>
+        </View>
+        {previewUri ? (
+          <Image
+            blurRadius={firstMedia.sensitive ? SENSITIVE_BLUR_RADIUS : 0}
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            source={{ cacheKey: `post-media-${firstMedia.id}`, uri: previewUri }}
+            style={styles.previewThumb}
+          />
+        ) : null}
+      </View>
 
-            {/* Header */}
-            <View style={styles.header}>
-              <ClayText variant="heading" style={styles.headerTitle}>
-                Chia sẻ bài viết
-              </ClayText>
-            </View>
+      {SHARE_LINKS_ENABLED ? (
+        <SheetOption
+          accessibilityLabel="Sao chép liên kết bài viết"
+          description={postUrl}
+          icon={copied ? 'Check' : 'LinkSimple'}
+          label="Sao chép liên kết"
+          onPress={handleCopyLink}
+        />
+      ) : null}
 
-            {/* Post Preview Card */}
-            <View style={styles.previewWrap}>
-              <ClaySurface variant="cardLite" style={styles.previewCard}>
-                <View style={styles.previewHeader}>
-                  <View style={styles.previewAvatar}>
-                    {post.author.avatarUrl ? (
-                      <Image
-                        source={{ uri: post.author.avatarUrl }}
-                        style={styles.previewAvatarImg}
-                      />
-                    ) : (
-                      <View style={styles.previewAvatarFallback}>
-                        <ClayText variant="caption" style={styles.previewInitials}>
-                          {authorInitials}
-                        </ClayText>
-                      </View>
-                    )}
-                  </View>
-                  <View style={styles.previewAuthorMeta}>
-                    <ClayText numberOfLines={1} variant="body" style={styles.previewDisplayName}>
-                      {post.author.displayName ?? post.author.username}
-                    </ClayText>
-                    <ClayText numberOfLines={1} variant="caption" style={styles.previewUsername}>
-                      @{post.author.username}
-                    </ClayText>
-                  </View>
-                </View>
+      {canRepost ? (
+        <SheetOption
+          accessibilityLabel={
+            post.isReposted ? 'Huỷ đăng lại bài viết' : 'Đăng lại lên Bảng tin của bạn'
+          }
+          description={
+            post.isReposted
+              ? 'Gỡ bài viết này khỏi trang cá nhân của bạn'
+              : 'Chia sẻ bài viết này đến người theo dõi của bạn'
+          }
+          icon="Repeat"
+          label={post.isReposted ? 'Huỷ đăng lại' : 'Đăng lại lên Bảng tin'}
+          onPress={handleRepost}
+        />
+      ) : null}
 
-                {post.content.trim().length > 0 && (
-                  <ClayText
-                    numberOfLines={2}
-                    variant="caption"
-                    style={styles.previewContent}
-                  >
-                    {post.content}
-                  </ClayText>
-                )}
-
-                {Boolean(firstMedia) && (
-                  <View style={styles.previewMediaWrap}>
-                    <Image
-                      blurRadius={firstMedia!.sensitive ? 60 : 0}
-                      source={{ uri: firstMedia!.url }}
-                      style={styles.previewThumbnail}
-                    />
-                  </View>
-                )}
-              </ClaySurface>
-            </View>
-
-            {/* Share options */}
-            <View style={styles.list}>
-              {SHARE_LINKS_ENABLED ? (
-                <Pressable
-                  accessibilityLabel="Sao chép liên kết bài viết"
-                  accessibilityRole="button"
-                  onPress={handleCopyLink}
-                  style={({ pressed }) => [styles.optionRow, pressed && styles.optionRowPressed]}
-                >
-                  <View style={styles.iconWrap}>
-                    <ClayIcon
-                      color={clayColors.text}
-                      name={copied ? 'Check' : 'LinkSimple'}
-                      size={20}
-                      weight="regular"
-                    />
-                  </View>
-                  <View style={styles.optionContent}>
-                    <ClayText variant="body" style={styles.optionLabel}>
-                      Sao chép liên kết
-                    </ClayText>
-                    <ClayText variant="caption" style={styles.optionDescription}>
-                      {postUrl}
-                    </ClayText>
-                  </View>
-                </Pressable>
-              ) : null}
-
-              {canRepost ? (
-                <Pressable
-                  accessibilityLabel={
-                    post.isReposted ? 'Huỷ đăng lại bài viết' : 'Đăng lại lên Bảng tin của bạn'
-                  }
-                  accessibilityRole="button"
-                  onPress={handleRepost}
-                  style={({ pressed }) => [styles.optionRow, pressed && styles.optionRowPressed]}
-                >
-                  <View style={styles.iconWrap}>
-                    <ClayIcon
-                      color={clayColors.text}
-                      name="Repeat"
-                      size={20}
-                      weight={post.isReposted ? 'bold' : 'regular'}
-                    />
-                  </View>
-                  <View style={styles.optionContent}>
-                    <ClayText variant="body" style={styles.optionLabel}>
-                      {post.isReposted ? 'Huỷ đăng lại' : 'Đăng lại lên Bảng tin'}
-                    </ClayText>
-                    <ClayText variant="caption" style={styles.optionDescription}>
-                      {post.isReposted
-                        ? 'Gỡ bài viết này khỏi trang cá nhân của bạn'
-                        : 'Chia sẻ bài viết này đến người theo dõi của bạn'}
-                    </ClayText>
-                  </View>
-                </Pressable>
-              ) : null}
-
-              {canSystemShare ? (
-                <Pressable
-                  accessibilityLabel="Mở chia sẻ ứng dụng khác của hệ thống"
-                  accessibilityRole="button"
-                  onPress={handleSystemShare}
-                  style={({ pressed }) => [styles.optionRow, pressed && styles.optionRowPressed]}
-                >
-                  <View style={styles.iconWrap}>
-                    <ClayIcon
-                      color={clayColors.text}
-                      name="Export"
-                      size={20}
-                      weight="regular"
-                    />
-                  </View>
-                  <View style={styles.optionContent}>
-                    <ClayText variant="body" style={styles.optionLabel}>
-                      Chia sẻ qua ứng dụng khác
-                    </ClayText>
-                    <ClayText variant="caption" style={styles.optionDescription}>
-                      Zalo, Messenger, tin nhắn và các ứng dụng trên máy
-                    </ClayText>
-                  </View>
-                </Pressable>
-              ) : null}
-            </View>
-          </ClaySurface>
-        </Pressable>
-      </Pressable>
-    </Modal>
+      {canSystemShare ? (
+        <SheetOption
+          accessibilityLabel="Mở chia sẻ ứng dụng khác của hệ thống"
+          description="Zalo, Messenger, tin nhắn và các ứng dụng trên máy"
+          icon="Export"
+          label="Chia sẻ qua ứng dụng khác"
+          onPress={handleSystemShare}
+        />
+      ) : null}
+    </PostSheet>
   );
 }
 
-const styles = StyleSheet.create({
-  handle: {
-    backgroundColor: clayColors.control,
-    borderRadius: clayRadii.pill,
-    height: 4,
-    width: 36,
-  },
-  handleWrap: {
+const THUMB_SIZE = 56;
+
+const styles = themed(() => StyleSheet.create({
+  // A quiet well, not a second card: the sheet is already the floating layer.
+  preview: {
     alignItems: 'center',
-    paddingVertical: 10,
+    backgroundColor: clayColors.canvas,
+    borderRadius: clayRadii.control,
+    flexDirection: 'row',
+    gap: claySpacing.md,
+    marginBottom: claySpacing.sm,
+    marginHorizontal: claySpacing.lg,
+    padding: claySpacing.md,
   },
-  header: {
-    marginBottom: 8,
-    paddingHorizontal: clayDimensions.gutter,
-  },
-  headerTitle: {
-    color: clayColors.text,
-  },
-  iconWrap: {
-    alignItems: 'center',
-    marginRight: 16,
-    width: 24,
-  },
-  list: {
-    paddingBottom: 8,
-  },
-  optionContent: {
-    flex: 1,
-  },
-  optionDescription: {
-    color: clayColors.caption,
-    marginTop: 2,
-  },
-  optionLabel: {
-    color: clayColors.text,
-    fontSize: 15,
-  },
-  optionRowPressed: {
-    backgroundColor: clayColors.surfaceWell,
-  },
-  optionRow: {
+  previewAuthor: {
     alignItems: 'center',
     flexDirection: 'row',
-    minHeight: 56,
-    paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: 8,
-  },
-  overlay: {
-    backgroundColor: 'rgba(20, 12, 16, 0.4)',
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  previewAuthorMeta: {
-    flex: 1,
-  },
-  previewAvatar: {
-    height: 32,
-    marginRight: 12,
-    width: 32,
-  },
-  previewAvatarFallback: {
-    alignItems: 'center',
-    backgroundColor: clayColors.primarySoft,
-    borderRadius: clayRadii.avatar,
-    height: 32,
-    justifyContent: 'center',
-    width: 32,
-  },
-  previewAvatarImg: {
-    backgroundColor: clayColors.surfaceWell,
-    borderRadius: clayRadii.avatar,
-    height: 32,
-    width: 32,
-  },
-  previewCard: {
-    padding: 12,
+    gap: claySpacing.sm,
   },
   previewContent: {
-    color: clayColors.text,
+    color: clayColors.textSecondary,
     fontFamily: fontFamilies.regular,
-    fontSize: 14,
-    lineHeight: 20,
-    marginTop: 8,
+    marginTop: claySpacing.xs,
   },
-  previewDisplayName: {
+  previewName: {
     color: clayColors.text,
+    flexShrink: 1,
     fontFamily: fontFamilies.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
   },
-  previewHeader: {
-    alignItems: 'center',
-    flexDirection: 'row',
+  previewText: {
+    flex: 1,
   },
-  previewInitials: {
-    color: clayColors.primaryInk,
-    fontSize: 12,
+  previewThumb: {
+    backgroundColor: clayColors.surfaceWell,
+    borderRadius: clayRadii.small,
+    height: THUMB_SIZE,
+    width: THUMB_SIZE,
   },
-  previewMediaWrap: {
-    borderRadius: clayRadii.media,
-    height: 120,
-    marginTop: 8,
-    overflow: 'hidden',
-    width: '100%',
-  },
-  previewThumbnail: {
-    height: '100%',
-    width: '100%',
-  },
-  previewUsername: {
-    color: clayColors.caption,
-  },
-  previewWrap: {
-    marginBottom: 8,
-    paddingHorizontal: clayDimensions.gutter,
-  },
-  sheet: {
-    borderBottomLeftRadius: 0,
-    borderBottomRightRadius: 0,
-    borderTopLeftRadius: clayRadii.modal,
-    borderTopRightRadius: clayRadii.modal,
-  },
-  sheetWrap: {
-    width: '100%',
-  },
-});
+}));

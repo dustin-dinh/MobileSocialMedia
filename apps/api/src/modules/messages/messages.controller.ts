@@ -1,9 +1,11 @@
 import {
     Body,
     Controller,
+    Delete,
     Get,
     Param,
     Post,
+    Put,
     Query,
     Request,
     UploadedFile,
@@ -11,8 +13,10 @@ import {
     UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+    IsBoolean,
+    IsIn,
     IsInt,
     IsISO8601,
     IsOptional,
@@ -20,9 +24,11 @@ import {
     Max,
     MaxLength,
     Min,
+    MinLength,
 } from 'class-validator';
 
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { REACTION_TYPES, ReactionType } from '../likes/likes.service';
 import { MessagesService } from './messages.service';
 
 class OpenConversationDto {
@@ -55,6 +61,24 @@ class MessagesQueryDto {
     @Min(1)
     @Max(50)
     limit = 30;
+
+    // Tìm trong nội dung tin nhắn.
+    @IsOptional()
+    @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+    @IsString()
+    @MinLength(1)
+    @MaxLength(100)
+    q?: string;
+}
+
+class MessageReactionDto {
+    @IsIn(REACTION_TYPES)
+    type!: ReactionType;
+}
+
+class MuteConversationDto {
+    @IsBoolean()
+    muted!: boolean;
 }
 
 type AuthedRequest = { user: { userId: string } };
@@ -97,7 +121,63 @@ export class MessagesController {
             id,
             query.before,
             query.limit,
+            query.q,
         );
+    }
+
+    // Một cảm xúc mỗi người mỗi tin; PUT lại để đổi.
+    @Put(':id/messages/:messageId/reaction')
+    react(
+        @Request() request: AuthedRequest,
+        @Param('id') id: string,
+        @Param('messageId') messageId: string,
+        @Body() dto: MessageReactionDto,
+    ) {
+        return this.messagesService.react(request.user.userId, id, messageId, dto.type);
+    }
+
+    @Delete(':id/messages/:messageId/reaction')
+    unreact(
+        @Request() request: AuthedRequest,
+        @Param('id') id: string,
+        @Param('messageId') messageId: string,
+    ) {
+        return this.messagesService.react(request.user.userId, id, messageId, null);
+    }
+
+    // Thu hồi với mọi người (chỉ người gửi).
+    @Post(':id/messages/:messageId/recall')
+    recall(
+        @Request() request: AuthedRequest,
+        @Param('id') id: string,
+        @Param('messageId') messageId: string,
+    ) {
+        return this.messagesService.recall(request.user.userId, id, messageId);
+    }
+
+    // Xóa ở phía tôi.
+    @Delete(':id/messages/:messageId')
+    hideMessage(
+        @Request() request: AuthedRequest,
+        @Param('id') id: string,
+        @Param('messageId') messageId: string,
+    ) {
+        return this.messagesService.hideMessage(request.user.userId, id, messageId);
+    }
+
+    // Xóa hội thoại ở phía tôi.
+    @Delete(':id')
+    clear(@Request() request: AuthedRequest, @Param('id') id: string) {
+        return this.messagesService.clear(request.user.userId, id);
+    }
+
+    @Put(':id/mute')
+    mute(
+        @Request() request: AuthedRequest,
+        @Param('id') id: string,
+        @Body() dto: MuteConversationDto,
+    ) {
+        return this.messagesService.setMuted(request.user.userId, id, dto.muted);
     }
 
     // JSON cho tin chữ, multipart (trường `image`) khi kèm ảnh.

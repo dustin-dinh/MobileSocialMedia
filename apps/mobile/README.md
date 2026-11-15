@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This directory contains Dev A's Android-targeted Mobile application for the Mobile Social Network MVP. It owns Mobile UI, navigation, client-side state and interaction, API integration, validation, and Mobile testing.
+This directory contains Dev A's Android-targeted Mobile application for the Clover. It owns Mobile UI, navigation, client-side state and interaction, API integration, validation, and Mobile testing.
 
 The app provides typed navigation, Authentication UI, and a confirmed Auth client/session flow. Login, Register, token persistence, current-user validation, authenticated navigation, and Logout communicate only with the documented NestJS API contract.
 

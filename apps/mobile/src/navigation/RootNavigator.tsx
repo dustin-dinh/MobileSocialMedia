@@ -2,6 +2,7 @@ import { useAuthSession } from '../features/auth/authSession';
 import { BirthDateScreen } from '../features/auth/screens/BirthDateScreen';
 import { OnboardingScreen } from '../features/onboarding/screens/OnboardingScreen';
 import { AuthNavigator } from './AuthNavigator';
+import { DesktopShell } from './desktop/DesktopShell';
 import { MainStackNavigator } from './MainStackNavigator';
 
 export function RootNavigator() {
@@ -18,7 +19,11 @@ export function RootNavigator() {
   }
 
   if (isAuthenticated) {
-    return <MainStackNavigator />;
+    return (
+      <DesktopShell>
+        <MainStackNavigator />
+      </DesktopShell>
+    );
   }
 
   return <AuthNavigator />;

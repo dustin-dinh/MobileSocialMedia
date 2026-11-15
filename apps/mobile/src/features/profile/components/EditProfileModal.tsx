@@ -1,14 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Image as ExpoImage } from 'expo-image';
@@ -16,14 +7,20 @@ import * as ImagePicker from 'expo-image-picker';
 
 import { showToast, ToastHost } from '../../../components/common/toast';
 import { UserAvatar } from '../../../components/common/UserAvatar';
+import { ClayIcon } from '../../../components/icons/ClayIcon';
+import { BrandGradient } from '../../../components/ui/BrandGradient';
+import { ClayButton } from '../../../components/ui/ClayButton';
 import { ClayInput } from '../../../components/ui/ClayInput';
 import { ClaySurface } from '../../../components/ui/ClaySurface';
 import { ClayText } from '../../../components/ui/ClayText';
 import { ApiError } from '../../../services/apiError';
+import { clayColors } from '../../../theme/colors';
+import { isHovered, useLayout } from '../../../theme/layout';
 import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { fontFamilies, tabularNums } from '../../../theme/typography';
 import { profileColors, profileRadii } from '../profileTheme';
 import type { UpdateProfilePayload, UserProfile } from '../types';
+import { themed } from '../../../theme/themed';
 
 type AvatarChange = UpdateProfilePayload['avatar'];
 
@@ -42,6 +39,8 @@ type EditProfileModalProps = {
 
 const MAX_BIO_LENGTH = 160;
 const MAX_NAME_LENGTH = 50;
+const AVATAR_SIZE = 72;
+const RING = 4;
 
 export function EditProfileModal({
   onClose,
@@ -56,6 +55,8 @@ export function EditProfileModal({
   const [cover, setCover] = useState<AvatarChange>(undefined);
   const [isSaving, setIsSaving] = useState(false);
   const insets = useSafeAreaInsets();
+  // Desktop web: a centred dialog instead of a bottom sheet.
+  const { dialogOverlay, dialogSheet } = useLayout();
 
   // Sync form when profile changes or modal opens
   useEffect(() => {
@@ -148,7 +149,7 @@ export function EditProfileModal({
 
   return (
     <Modal
-      animationType="slide"
+      animationType={dialogSheet ? 'fade' : 'slide'}
       onRequestClose={isSaving ? undefined : onClose}
       transparent
       visible={visible}
@@ -157,94 +158,124 @@ export function EditProfileModal({
         accessibilityLabel="Đóng modal chỉnh sửa hồ sơ"
         accessibilityRole="button"
         disabled={isSaving}
-        style={styles.overlay}
+        style={[styles.overlay, dialogOverlay]}
         onPress={onClose}
       >
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.keyboardWrap}
+          style={[styles.keyboardWrap, dialogSheet && styles.keyboardWrapDialog]}
         >
           <Pressable
             accessibilityLabel="Nội dung chỉnh sửa hồ sơ"
-            style={styles.sheetWrap}
+            style={[styles.sheetWrap, dialogSheet, dialogSheet && styles.sheetWrapDialog]}
             onPress={() => { /* prevent close */ }}
           >
             <ClaySurface
               variant="modal"
-              style={[styles.sheet, { paddingBottom: insets.bottom + claySpacing.base }]}
+              style={[
+                styles.sheet,
+                { paddingBottom: insets.bottom + claySpacing.base },
+                dialogSheet && styles.sheetDialog,
+              ]}
             >
-              <View style={styles.handleWrap}>
-                <View style={styles.handle} />
-              </View>
+              {/* The drag handle belongs to the phone's bottom sheet. */}
+              {dialogSheet ? null : (
+                <View style={styles.handleWrap}>
+                  <View style={styles.handle} />
+                </View>
+              )}
 
               <View style={styles.header}>
-                <Pressable
-                  accessibilityLabel="Hủy chỉnh sửa"
-                  accessibilityRole="button"
-                  onPress={onClose}
-                  hitSlop={12}
-                  style={[styles.headerButton, styles.headerButtonStart]}
-                >
-                  <ClayText variant="body" style={styles.cancelText}>
-                    Hủy
-                  </ClayText>
-                </Pressable>
+                <View style={styles.headerSide}>
+                  <Pressable
+                    accessibilityLabel="Hủy chỉnh sửa"
+                    accessibilityRole="button"
+                    hitSlop={12}
+                    onPress={onClose}
+                    style={styles.cancel}
+                  >
+                    {(state) => (
+                      <ClayText
+                        style={[styles.cancelText, (state.pressed || isHovered(state)) && styles.cancelTextHover]}
+                        variant="body"
+                      >
+                        Hủy
+                      </ClayText>
+                    )}
+                  </Pressable>
+                </View>
 
-                <ClayText level={2} variant="heading" style={styles.headerTitle}>
+                <ClayText level={2} variant="heading">
                   Chỉnh sửa hồ sơ
                 </ClayText>
 
-                <Pressable
-                  accessibilityLabel="Lưu thông tin hồ sơ"
-                  accessibilityRole="button"
-                  accessibilityState={{ busy: isSaving, disabled: !canSave }}
-                  onPress={handleSave}
-                  disabled={!canSave}
-                  hitSlop={12}
-                  style={[styles.headerButton, styles.headerButtonEnd]}
-                >
-                  {isSaving ? (
-                    <ActivityIndicator color={profileColors.primary} size="small" />
-                  ) : (
-                    <ClayText
-                      variant="body"
-                      style={[styles.saveText, !canSave && styles.saveTextDisabled]}
-                    >
-                      Lưu
-                    </ClayText>
-                  )}
-                </Pressable>
+                <View style={[styles.headerSide, styles.headerSideEnd]}>
+                  <ClayButton
+                    accessibilityLabel="Lưu thông tin hồ sơ"
+                    disabled={!canSave && !isSaving}
+                    loading={isSaving}
+                    onPress={handleSave}
+                    size="sm"
+                    title="Lưu"
+                  />
+                </View>
               </View>
 
               <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-                {/* Cover */}
-                <ClayText variant="caption" style={styles.label}>
-                  Ảnh bìa
-                </ClayText>
-                {coverPreviewUrl ? (
-                  <ExpoImage
-                    contentFit="cover"
-                    source={{ uri: coverPreviewUrl }}
-                    style={styles.coverPreview}
-                  />
-                ) : (
-                  <View style={[styles.coverPreview, styles.coverEmpty]}>
-                    <ClayText variant="meta">Chưa có ảnh bìa</ClayText>
-                  </View>
-                )}
-                <View style={styles.pictureActions}>
+                {/* The two pictures as the profile shows them; each is its own button. */}
+                <View>
                   <Pressable
                     accessibilityLabel="Chọn ảnh bìa mới"
                     accessibilityRole="button"
                     disabled={isSaving}
-                    hitSlop={8}
                     onPress={handlePickCover}
-                    style={styles.textAction}
+                    style={(state) => [styles.cover, (state.pressed || isHovered(state)) && styles.pictureHover]}
                   >
-                    <ClayText variant="caption" style={styles.actionText}>
-                      Đổi ảnh bìa
-                    </ClayText>
+                    {coverPreviewUrl ? (
+                      <ExpoImage contentFit="cover" source={{ uri: coverPreviewUrl }} style={styles.coverFill} />
+                    ) : (
+                      <BrandGradient direction="horizontal" style={styles.coverFill} />
+                    )}
+                    <View style={[styles.badge, styles.badgeCover]}>
+                      <ClayIcon color={clayColors.onPrimary} name="Camera" size={16} />
+                    </View>
                   </Pressable>
+                  <Pressable
+                    accessibilityLabel="Chọn ảnh đại diện mới"
+                    accessibilityRole="button"
+                    disabled={isSaving}
+                    onPress={handlePickAvatar}
+                    style={(state) => [styles.avatar, (state.pressed || isHovered(state)) && styles.pictureHover]}
+                  >
+                    <UserAvatar
+                      avatarUrl={previewUrl}
+                      name={displayName.trim() || profile.username}
+                      size={AVATAR_SIZE}
+                    />
+                    <View style={[styles.badge, styles.badgeAvatar]}>
+                      <ClayIcon color={clayColors.text} name="Camera" size={16} />
+                    </View>
+                  </Pressable>
+                </View>
+
+                <View style={styles.pictureActions}>
+                  <ClayText style={styles.pictureHint} variant="caption">
+                    Chạm vào ảnh để đổi.
+                  </ClayText>
+                  {previewUrl ? (
+                    <Pressable
+                      accessibilityLabel="Gỡ ảnh đại diện"
+                      accessibilityRole="button"
+                      disabled={isSaving}
+                      hitSlop={8}
+                      onPress={() => setAvatar(null)}
+                      style={(state) => [styles.textAction, isHovered(state) && styles.pictureHover]}
+                    >
+                      <ClayText style={styles.removeText} variant="caption">
+                        Gỡ ảnh đại diện
+                      </ClayText>
+                    </Pressable>
+                  ) : null}
                   {coverPreviewUrl ? (
                     <Pressable
                       accessibilityLabel="Gỡ ảnh bìa"
@@ -252,50 +283,13 @@ export function EditProfileModal({
                       disabled={isSaving}
                       hitSlop={8}
                       onPress={() => setCover(null)}
-                      style={styles.textAction}
+                      style={(state) => [styles.textAction, isHovered(state) && styles.pictureHover]}
                     >
-                      <ClayText variant="caption" style={styles.removeText}>
+                      <ClayText style={styles.removeText} variant="caption">
                         Gỡ ảnh bìa
                       </ClayText>
                     </Pressable>
                   ) : null}
-                </View>
-
-                {/* Avatar */}
-                <View style={styles.avatarRow}>
-                  <UserAvatar
-                    avatarUrl={previewUrl}
-                    name={displayName.trim() || profile.username}
-                    size={64}
-                  />
-                  <View style={styles.avatarActions}>
-                    <Pressable
-                      accessibilityLabel="Chọn ảnh đại diện mới"
-                      accessibilityRole="button"
-                      disabled={isSaving}
-                      hitSlop={8}
-                      onPress={handlePickAvatar}
-                      style={styles.textAction}
-                    >
-                      <ClayText variant="caption" style={styles.actionText}>
-                        Đổi ảnh đại diện
-                      </ClayText>
-                    </Pressable>
-                    {previewUrl ? (
-                      <Pressable
-                        accessibilityLabel="Gỡ ảnh đại diện"
-                        accessibilityRole="button"
-                        disabled={isSaving}
-                        hitSlop={8}
-                        onPress={() => setAvatar(null)}
-                        style={styles.textAction}
-                      >
-                        <ClayText variant="caption" style={styles.removeText}>
-                          Gỡ ảnh
-                        </ClayText>
-                      </Pressable>
-                    ) : null}
-                  </View>
                 </View>
 
                 {/* Fields: label above, the length limit under each field */}
@@ -306,6 +300,8 @@ export function EditProfileModal({
                   label="Tên hiển thị"
                   maxLength={MAX_NAME_LENGTH}
                   onChangeText={setDisplayName}
+                  // Desktop web: Enter in the name field saves, as in any form.
+                  onSubmitEditing={dialogSheet ? handleSave : undefined}
                   placeholder="Tên hiển thị của bạn"
                   returnKeyType="next"
                   value={displayName}
@@ -341,19 +337,36 @@ export function EditProfileModal({
   );
 }
 
-const styles = StyleSheet.create({
-  actionText: {
-    color: profileColors.text,
-    fontFamily: fontFamilies.semiBold,
+const styles = themed(() => StyleSheet.create({
+  // Over the cover's lower edge, in a ring of the sheet's white, as on the profile.
+  avatar: {
+    alignSelf: 'flex-start',
+    backgroundColor: profileColors.surface,
+    borderRadius: clayRadii.avatar,
+    marginLeft: claySpacing.md,
+    marginTop: -(AVATAR_SIZE / 2 + RING),
+    padding: RING,
   },
-  avatarActions: {
-    marginLeft: claySpacing.base,
-  },
-  avatarRow: {
+  badge: {
     alignItems: 'center',
-    flexDirection: 'row',
-    marginBottom: claySpacing.base,
-    marginTop: claySpacing.sm,
+    borderRadius: clayRadii.pill,
+    height: 32,
+    justifyContent: 'center',
+    position: 'absolute',
+    width: 32,
+  },
+  badgeAvatar: {
+    backgroundColor: profileColors.surface,
+    borderColor: profileColors.border,
+    borderWidth: 1,
+    bottom: 0,
+    right: -claySpacing.xs,
+  },
+  // The neutral scrim keeps the white camera legible on any photograph.
+  badgeCover: {
+    backgroundColor: clayColors.scrim,
+    bottom: claySpacing.sm,
+    right: claySpacing.sm,
   },
   bioInput: {
     minHeight: 88,
@@ -361,10 +374,19 @@ const styles = StyleSheet.create({
   },
   body: {
     paddingHorizontal: clayDimensions.gutter,
-    paddingTop: claySpacing.sm,
+    paddingTop: claySpacing.base,
+  },
+  cancel: {
+    justifyContent: 'center',
+    minHeight: clayDimensions.minTouchTarget,
+    minWidth: clayDimensions.minTouchTarget,
   },
   cancelText: {
     color: profileColors.textSecondary,
+    fontFamily: fontFamilies.medium,
+  },
+  cancelTextHover: {
+    color: profileColors.text,
   },
   charHint: {
     ...tabularNums,
@@ -372,14 +394,14 @@ const styles = StyleSheet.create({
     marginTop: claySpacing.xs,
     textAlign: 'right',
   },
-  coverEmpty: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  coverPreview: {
+  cover: {
     backgroundColor: profileColors.surfaceWell,
     borderRadius: clayRadii.media,
-    height: 96,
+    height: 112,
+    overflow: 'hidden',
+  },
+  coverFill: {
+    height: '100%',
     width: '100%',
   },
   field: {
@@ -400,63 +422,67 @@ const styles = StyleSheet.create({
     borderBottomColor: profileColors.border,
     borderBottomWidth: 1,
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingBottom: claySpacing.xs,
+    paddingBottom: claySpacing.sm,
     paddingHorizontal: clayDimensions.gutter,
   },
-  headerButton: {
-    justifyContent: 'center',
-    minHeight: clayDimensions.minTouchTarget,
-    minWidth: clayDimensions.minTouchTarget,
-  },
-  headerButtonEnd: {
-    alignItems: 'flex-end',
-  },
-  headerButtonStart: {
+  // Equal sides keep the title on the sheet's centre line.
+  headerSide: {
     alignItems: 'flex-start',
+    flex: 1,
   },
-  headerTitle: {
-    color: profileColors.text,
+  headerSideEnd: {
+    alignItems: 'flex-end',
   },
   keyboardWrap: {
     flex: 1,
     justifyContent: 'flex-end',
   },
-  label: {
-    color: profileColors.text,
-    fontFamily: fontFamilies.medium,
-    fontSize: 14,
-    marginBottom: claySpacing.sm,
-    marginTop: claySpacing.sm,
+  keyboardWrapDialog: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
   },
   overlay: {
-    backgroundColor: 'rgba(20,12,16,0.45)',
+    backgroundColor: clayColors.scrim,
     flex: 1,
     justifyContent: 'flex-end',
   },
   pictureActions: {
+    alignItems: 'center',
+    columnGap: claySpacing.base,
     flexDirection: 'row',
-    gap: claySpacing.lg,
+    flexWrap: 'wrap',
+    marginBottom: claySpacing.sm,
+  },
+  pictureHint: {
+    flex: 1,
+    fontFamily: fontFamilies.regular,
+    minWidth: 120,
+  },
+  pictureHover: {
+    opacity: 0.85,
   },
   removeText: {
     color: profileColors.danger,
-  },
-  saveText: {
-    color: profileColors.primary,
-    fontFamily: fontFamilies.semiBold,
-  },
-  saveTextDisabled: {
-    color: profileColors.caption,
   },
   sheet: {
     borderTopLeftRadius: profileRadii.modal,
     borderTopRightRadius: profileRadii.modal,
   },
+  // The dialog never grows past the window: its form scrolls inside it.
+  sheetDialog: {
+    borderRadius: clayRadii.dialog,
+    flexShrink: 1,
+    paddingTop: claySpacing.md,
+  },
   sheetWrap: {
     maxHeight: '85%',
+  },
+  sheetWrapDialog: {
+    maxWidth: 520,
   },
   textAction: {
     justifyContent: 'center',
     minHeight: clayDimensions.minTouchTarget,
   },
-});
+}));

@@ -1,7 +1,8 @@
 import { clayColors } from '../../theme/colors';
 import { clayRadii } from '../../theme/spacing';
+import { themed } from '../../theme/themed';
 
-export const searchColors = {
+export const searchColors = themed(() => ({
   background: clayColors.canvas,
   border: clayColors.border,
   caption: clayColors.caption,
@@ -21,7 +22,7 @@ export const searchColors = {
   text: clayColors.text,
   textSecondary: clayColors.textSecondary,
   surfaceWell: clayColors.surfaceWell,
-} as const;
+}) as const);
 
 export const searchRadii = {
   button: clayRadii.control,

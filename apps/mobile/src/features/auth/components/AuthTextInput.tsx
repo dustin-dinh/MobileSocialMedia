@@ -1,17 +1,20 @@
 import { type RefObject, useState } from 'react';
 import { Pressable, StyleSheet, type TextInput, type TextInputProps } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 
 import { clayColors } from '../../../theme/colors';
-import { clayDimensions } from '../../../theme/spacing';
+import { isHovered } from '../../../theme/layout';
+import { clayDimensions, clayRadii } from '../../../theme/spacing';
 import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayInput } from '../../../components/ui/ClayInput';
 import { ClayText } from '../../../components/ui/ClayText';
+import { themed } from '../../../theme/themed';
 
 type AuthTextInputProps = TextInputProps & {
   error?: string;
   /** Help under the field, hidden while an error is shown. */
   hint?: string;
-  inputRef?: RefObject<TextInput | null>;
+  inputRef?: RefObject<TextInputInstance | null>;
   label: string;
   password?: boolean;
 };
@@ -43,7 +46,7 @@ export function AuthTextInput({
               accessibilityRole="button"
               hitSlop={8}
               onPress={() => setIsPasswordVisible((visible) => !visible)}
-              style={styles.visibilityAction}
+              style={(state) => [styles.visibilityAction, isHovered(state) && styles.visibilityHovered]}
             >
               <ClayIcon
                 color={clayColors.caption}
@@ -64,7 +67,7 @@ export function AuthTextInput({
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   hint: {
     marginBottom: 16,
     marginTop: 6,
@@ -76,7 +79,11 @@ const styles = StyleSheet.create({
     minHeight: clayDimensions.minTouchTarget,
     minWidth: clayDimensions.minTouchTarget,
   },
+  visibilityHovered: {
+    backgroundColor: clayColors.surfaceWell,
+    borderRadius: clayRadii.control,
+  },
   withHint: {
     marginBottom: 0,
   },
-});
+}));

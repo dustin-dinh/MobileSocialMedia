@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
+  Animated,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -12,24 +12,52 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ImagePicker from 'expo-image-picker';
 
+import { EmptyState } from '../../../components/common/EmptyState';
+import { LoadError } from '../../../components/common/LoadError';
 import { showToast } from '../../../components/common/toast';
 import { UserAvatar } from '../../../components/common/UserAvatar';
 import { UserRow } from '../../../components/common/UserRow';
+import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayButton } from '../../../components/ui/ClayButton';
 import { ClayInput } from '../../../components/ui/ClayInput';
 import { ClayText } from '../../../components/ui/ClayText';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import { ApiError } from '../../../services/apiError';
 import { followApi } from '../../../services/followApi';
+import { clayStyles } from '../../../theme/clay';
 import { clayColors } from '../../../theme/colors';
+import { useLayout } from '../../../theme/layout';
+import { clayMotion, useReducedMotion } from '../../../theme/motion';
 import { clayDimensions, claySpacing } from '../../../theme/spacing';
 import { tabularNums } from '../../../theme/typography';
 import { useAuthSession } from '../../auth/authSession';
+import { AuthBrand } from '../../auth/components/AuthBrand';
+import { AuthLink } from '../../auth/components/AuthLink';
 import { profileService } from '../../profile/services/profileService';
 import { suggestionReason } from '../../profile/suggestionReason';
 import type { SuggestedUser, UpdateProfilePayload } from '../../profile/types';
 import { accountService } from '../../settings/accountService';
+import { themed } from '../../../theme/themed';
 
 const STEP_COUNT = 3;
+const SKELETON_ROWS = [0, 1, 2, 3, 4];
+
+/** A step's content fades in as it arrives; still under reduced motion. */
+function StepFade({ children, step }: { children: ReactNode; step: number }) {
+  const opacity = useRef(new Animated.Value(1)).current;
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (reduced) {
+      return;
+    }
+
+    opacity.setValue(0);
+    Animated.timing(opacity, { duration: clayMotion.base, easing: clayMotion.easeOut, toValue: 1, useNativeDriver: true }).start();
+  }, [opacity, reduced, step]);
+
+  return <Animated.View style={[styles.flex, { opacity }]}>{children}</Animated.View>;
+}
 const USERNAME_PATTERN = /^[a-zA-Z0-9._]{3,30}$/;
 
 /**
@@ -40,6 +68,7 @@ const USERNAME_PATTERN = /^[a-zA-Z0-9._]{3,30}$/;
  */
 export function OnboardingScreen() {
   const insets = useSafeAreaInsets();
+  const { isDesktop } = useLayout();
   const { updateUser, user } = useAuthSession();
   const [step, setStep] = useState(0);
   const [displayName, setDisplayName] = useState(user?.displayName ?? '');
@@ -166,11 +195,8 @@ export function OnboardingScreen() {
 
   const previewUrl = avatar ? avatar.uri : (user?.avatarUrl ?? null);
 
-  return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      style={[styles.container, { paddingBottom: insets.bottom + 16, paddingTop: insets.top + 8 }]}
-    >
+  const steps = (
+    <>
       {/* Step track and skip */}
       <View style={styles.topBar}>
         <View style={styles.progress}>
@@ -183,20 +209,17 @@ export function OnboardingScreen() {
             ))}
           </View>
         </View>
-        <Pressable
+        <AuthLink
           accessibilityLabel="Bỏ qua phần thiết lập"
-          accessibilityRole="button"
+          color={clayColors.textSecondary}
           disabled={isSaving}
-          hitSlop={8}
+          label="Bỏ qua"
           onPress={finish}
           style={styles.skip}
-        >
-          <ClayText style={styles.skipText} variant="button">
-            Bỏ qua
-          </ClayText>
-        </Pressable>
+        />
       </View>
 
+      <StepFade step={step}>
       {step === 0 ? (
         <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
           <ClayText level={1} variant="title">
@@ -206,14 +229,31 @@ export function OnboardingScreen() {
             Thêm ảnh và tên để bạn bè nhận ra bạn.
           </ClayText>
 
-          <View style={styles.avatarRow}>
-            <UserAvatar avatarUrl={previewUrl} name={displayName.trim() || username || '?'} size={72} />
+          <View style={styles.avatarBlock}>
+            {/* The picture itself is the big target; the button under it says what it does. */}
+            <Pressable
+              accessibilityElementsHidden
+              importantForAccessibility="no-hide-descendants"
+              onPress={pickAvatar}
+              style={styles.avatarPicker}
+            >
+              {previewUrl || displayName.trim() || username ? (
+                <UserAvatar avatarUrl={previewUrl} name={displayName.trim() || username} size={96} />
+              ) : (
+                <View style={styles.avatarEmpty}>
+                  <ClayIcon color={clayColors.primary} name="User" size={40} />
+                </View>
+              )}
+              <View style={styles.avatarBadge}>
+                <ClayIcon color={clayColors.text} name="Camera" size={16} />
+              </View>
+            </Pressable>
             <ClayButton
               accessibilityLabel="Chọn ảnh đại diện"
               onPress={pickAvatar}
               size="sm"
               title={previewUrl ? 'Đổi ảnh đại diện' : 'Thêm ảnh đại diện'}
-              variant="secondary"
+              variant="tonal"
             />
           </View>
 
@@ -222,6 +262,8 @@ export function OnboardingScreen() {
             label="Tên hiển thị"
             maxLength={50}
             onChangeText={setDisplayName}
+            // Desktop: Enter in a field moves on, as the button does.
+            onSubmitEditing={isDesktop ? handleNext : undefined}
             placeholder="vd. Minh Anh"
             value={displayName}
           />
@@ -232,6 +274,7 @@ export function OnboardingScreen() {
             label="Tên người dùng"
             maxLength={30}
             onChangeText={setUsername}
+            onSubmitEditing={isDesktop ? handleNext : undefined}
             placeholder="vd. minh.anh"
             value={username}
           />
@@ -271,24 +314,28 @@ export function OnboardingScreen() {
             </ClayText>
           </View>
           {suggestionsFailed ? (
-            <View style={styles.blockMessage}>
-              <ClayText style={styles.secondaryText} variant="body">
-                Không tải được gợi ý. Kiểm tra kết nối rồi thử lại.
-              </ClayText>
-              <ClayButton
-                accessibilityLabel="Tải lại gợi ý"
-                onPress={() => {
-                  setSuggestions(null);
-                  setSuggestionsFailed(false);
-                }}
-                size="sm"
-                style={styles.retry}
-                title="Thử lại"
-                variant="secondary"
-              />
-            </View>
+            <LoadError
+              message="Kiểm tra kết nối rồi thử lại."
+              onRetry={() => {
+                setSuggestions(null);
+                setSuggestionsFailed(false);
+              }}
+              title="Không tải được gợi ý"
+            />
           ) : suggestions === null ? (
-            <ActivityIndicator color={clayColors.caption} style={styles.blockMessage} />
+            // The rows' own shape (avatar, two lines, a button), so nothing jumps when they arrive.
+            <View accessibilityLabel="Đang tải gợi ý" style={styles.skeletons}>
+              {SKELETON_ROWS.map((row) => (
+                <View key={row} style={styles.skeletonRow}>
+                  <Skeleton circle width={44} />
+                  <View style={styles.skeletonText}>
+                    <Skeleton width="55%" />
+                    <Skeleton height={12} width="35%" />
+                  </View>
+                  <Skeleton height={36} radius={12} width={80} />
+                </View>
+              ))}
+            </View>
           ) : (
             <FlatList
               data={suggestions}
@@ -296,9 +343,11 @@ export function OnboardingScreen() {
               windowSize={7}
               keyExtractor={(item) => item.id}
               ListEmptyComponent={
-                <ClayText style={[styles.blockMessage, styles.secondaryText]} variant="body">
-                  Chưa có gợi ý nào. Bạn có thể tìm bạn bè ở tab Tìm kiếm.
-                </ClayText>
+                <EmptyState
+                  icon="Users"
+                  text="Bạn có thể tìm bạn bè ở tab Tìm kiếm."
+                  title="Chưa có gợi ý nào"
+                />
               }
               renderItem={({ item }) => <UserRow subtitle={suggestionReason(item)} user={item} />}
               style={styles.flex}
@@ -317,6 +366,7 @@ export function OnboardingScreen() {
           ) : null}
         </View>
       )}
+      </StepFade>
 
       {error ? (
         <ClayText accessibilityLiveRegion="polite" style={styles.error} variant="caption">
@@ -334,16 +384,63 @@ export function OnboardingScreen() {
         title={isSuggestionStep ? 'Vào bảng tin' : 'Tiếp tục'}
         variant="primary"
       />
+    </>
+  );
+
+  return (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      style={[
+        styles.container,
+        isDesktop ? styles.desktopPage : { paddingBottom: insets.bottom + 16, paddingTop: insets.top + 8 },
+      ]}
+    >
+      {isDesktop ? (
+        // Desktop: the phone's column inside a white block of one size for all three steps,
+        // so the step line and the button stay put and the suggestions scroll inside it.
+        <>
+          <View style={styles.brandAbove}>
+            <AuthBrand />
+          </View>
+          <View style={[clayStyles.raisedCard, styles.block]}>{steps}</View>
+        </>
+      ) : (
+        steps
+      )}
     </KeyboardAvoidingView>
   );
 }
 
-const styles = StyleSheet.create({
-  avatarRow: {
+const styles = themed(() => StyleSheet.create({
+  avatarBadge: {
     alignItems: 'center',
-    flexDirection: 'row',
-    gap: claySpacing.base,
+    backgroundColor: clayColors.surface,
+    borderColor: clayColors.border,
+    borderRadius: 16,
+    borderWidth: 1,
+    bottom: 0,
+    height: 32,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: 0,
+    width: 32,
+  },
+  avatarBlock: {
+    alignItems: 'center',
+    gap: claySpacing.md,
     marginBottom: claySpacing.xl,
+  },
+  avatarEmpty: {
+    alignItems: 'center',
+    backgroundColor: clayColors.primarySoft,
+    borderRadius: 48,
+    height: 96,
+    justifyContent: 'center',
+    width: 96,
+  },
+  avatarPicker: {
+    height: 96,
+    width: 96,
   },
   bioField: {
     marginBottom: claySpacing.xs,
@@ -352,17 +449,32 @@ const styles = StyleSheet.create({
     minHeight: 96,
     paddingTop: claySpacing.md,
   },
-  blockMessage: {
-    paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: claySpacing.xl,
+  block: {
+    flex: 1,
+    maxHeight: 720,
+    maxWidth: 480,
+    paddingBottom: claySpacing.xxl,
+    // With the 16 the rows carry themselves, text starts 32 from the block's edge.
+    paddingHorizontal: claySpacing.base,
+    paddingTop: claySpacing.lg,
+    width: '100%',
   },
   body: {
     paddingHorizontal: clayDimensions.gutter,
     paddingTop: claySpacing.xl,
   },
+  brandAbove: {
+    marginBottom: claySpacing.xl,
+  },
   container: {
     backgroundColor: clayColors.canvas,
     flex: 1,
+  },
+  desktopPage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: claySpacing.xl,
+    paddingVertical: claySpacing.xxl,
   },
   counter: {
     alignSelf: 'flex-end',
@@ -400,28 +512,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: claySpacing.xs,
   },
-  retry: {
-    alignSelf: 'flex-start',
-    marginTop: claySpacing.md,
-  },
-  secondaryText: {
-    color: clayColors.textSecondary,
-  },
   skip: {
-    alignItems: 'center',
-    justifyContent: 'center',
     marginRight: -claySpacing.sm,
-    minHeight: clayDimensions.minTouchTarget,
     minWidth: clayDimensions.minTouchTarget,
     paddingHorizontal: claySpacing.sm,
-  },
-  skipText: {
-    color: clayColors.textSecondary,
   },
   subtitle: {
     color: clayColors.textSecondary,
     marginBottom: claySpacing.xl,
     marginTop: claySpacing.sm,
+  },
+  skeletonRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: claySpacing.md,
+    paddingHorizontal: clayDimensions.gutter,
+  },
+  skeletonText: {
+    flex: 1,
+    gap: claySpacing.sm,
+  },
+  skeletons: {
+    gap: claySpacing.xl,
+    paddingTop: claySpacing.base,
   },
   suggestions: {
     flex: 1,
@@ -437,4 +550,4 @@ const styles = StyleSheet.create({
     minHeight: clayDimensions.minTouchTarget,
     paddingHorizontal: clayDimensions.gutter,
   },
-});
+}));

@@ -1,10 +1,10 @@
 # Tiêu chuẩn cộng đồng
 
-**Ứng dụng:** [TÊN ỨNG DỤNG]
-**Hiệu lực từ:** [NGÀY HIỆU LỰC]
-**Phiên bản:** 1.0
+**Ứng dụng:** Clover
+**Hiệu lực từ:** 15/11/2026
+**Phiên bản:** 1.1
 
-[TÊN ỨNG DỤNG] là nơi người lớn chia sẻ, kết nối và trò chuyện. Tiêu chuẩn này nói rõ những gì không được phép. Nó áp dụng cho mọi thứ trên ứng dụng:
+Clover là nơi người lớn chia sẻ, kết nối và trò chuyện. Tiêu chuẩn này nói rõ những gì không được phép. Nó áp dụng cho mọi thứ trên ứng dụng:
 
 - bài viết, ảnh, video, story, video ngắn;
 - bình luận;
@@ -35,7 +35,7 @@ Không được:
 
 **Nếu bạn thấy nội dung như vậy:**
 
-- Báo cáo ngay trong ứng dụng (chọn "Nội dung nhạy cảm" hoặc "Lý do khác") **và** gửi email tới [EMAIL LIÊN HỆ], ghi rõ "an toàn trẻ em".
+- Báo cáo ngay trong ứng dụng (chọn "Nội dung nhạy cảm" hoặc "Lý do khác") **và** gửi email tới [ĐIỀN: EMAIL LIÊN HỆ], ghi rõ "an toàn trẻ em".
 - **Không** tải về, không chia sẻ lại, kể cả để làm bằng chứng.
 - Nếu một trẻ em đang gặp nguy hiểm, gọi **113**, hoặc Tổng đài quốc gia bảo vệ trẻ em **111**.
 
@@ -205,7 +205,7 @@ Không được đăng lại tác phẩm của người khác khi không đượ
   - Thông tin sai lệch;
   - Lý do khác.
 - Story chưa có nút báo cáo riêng. Hãy báo cáo trang cá nhân của người đăng, hoặc gửi email kèm ảnh chụp màn hình.
-- Ứng dụng chưa có ô ghi chi tiết khi báo cáo. Với trường hợp nghiêm trọng (an toàn trẻ em, đe dọa tính mạng, tự hại), hãy báo cáo với lý do phù hợp nhất **và** gửi thêm email mô tả tới [EMAIL LIÊN HỆ].
+- Ứng dụng chưa có ô ghi chi tiết khi báo cáo. Với trường hợp nghiêm trọng (an toàn trẻ em, đe dọa tính mạng, tự hại), hãy báo cáo với lý do phù hợp nhất **và** gửi thêm email mô tả tới [ĐIỀN: EMAIL LIÊN HỆ].
 
 ### 14.2. Điều xảy ra sau khi bạn báo cáo
 
@@ -218,7 +218,7 @@ Không được đăng lại tác phẩm của người khác khi không đượ
    - **Không vi phạm:** đóng báo cáo, nội dung giữ nguyên. Với cuộc trò chuyện ẩn danh, người gửi được trả lại quyền nhắn ẩn danh, trừ khi họ đã bị từ 3 người khác nhau báo cáo trong 30 ngày.
    - **Vi phạm:** gỡ nội dung, tạm dừng tính năng hoặc khóa tài khoản, theo mục 8 Điều khoản sử dụng.
 5. Người bị báo cáo **không** được biết ai đã báo cáo họ.
-6. Hiện ứng dụng chưa tự gửi thông báo kết quả cho người báo cáo hay người bị báo cáo. Bạn có thể hỏi kết quả qua [EMAIL LIÊN HỆ].
+6. Hiện ứng dụng chưa tự gửi thông báo kết quả cho người báo cáo hay người bị báo cáo. Bạn có thể hỏi kết quả qua [ĐIỀN: EMAIL LIÊN HỆ].
 
 ### 14.3. Trong lúc chờ
 
@@ -242,4 +242,4 @@ Nếu cho rằng chúng tôi xử lý nhầm, bạn có thể kháng nghị theo
 
 ## 15. Liên hệ
 
-[EMAIL LIÊN HỆ]
+[ĐIỀN: EMAIL LIÊN HỆ]

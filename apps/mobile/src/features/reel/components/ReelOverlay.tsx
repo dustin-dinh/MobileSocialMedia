@@ -1,17 +1,24 @@
-import { memo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { memo, useEffect, useRef, useState } from 'react';
+import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { RichText } from '../../../components/common/RichText';
 import { UserAvatar } from '../../../components/common/UserAvatar';
 import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayText } from '../../../components/ui/ClayText';
 import { clayColors } from '../../../theme/colors';
+import { clayMotion, useReducedMotion } from '../../../theme/motion';
+import { isHovered, useLayout } from '../../../theme/layout';
 import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { fontFamilies, tabularNums } from '../../../theme/typography';
 import type { Post } from '../../feed/types';
+import { themed } from '../../../theme/themed';
 
 // Media viewers: white text and icons on the video; the brand hue only on a liked heart.
-const MEDIA_INK = clayColors.onPrimary;
+const MEDIA_INK = '#FFFFFF';
+
+/** Desktop web: the action column beside the video card, and its distance from the card. */
+export const ACTIONS_ON_PAGE_WIDTH = 48;
+export const ACTIONS_ON_PAGE_GAP = 12;
 
 type ReelOverlayProps = {
   /** Space to keep clear at the bottom (the floating tab bar). */
@@ -50,6 +57,7 @@ function ActionButton({
   count,
   icon,
   label,
+  onPage = false,
   onPress,
 }: {
   active?: boolean;
@@ -57,24 +65,48 @@ function ActionButton({
   count?: number;
   icon: string;
   label: string;
+  /** Desktop web: the button sits on the page beside the video, in ink with a hover tone. */
+  onPage?: boolean;
   onPress: () => void;
 }) {
+  // A small pop when the button turns on (a like, a save), not on first render.
+  const pop = useRef(new Animated.Value(1)).current;
+  const wasActive = useRef(active);
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (active && !wasActive.current && !reduced) {
+      Animated.sequence([
+        Animated.timing(pop, { duration: clayMotion.fast, easing: clayMotion.easeOut, toValue: 1.25, useNativeDriver: true }),
+        Animated.timing(pop, { duration: clayMotion.base, easing: clayMotion.easeOut, toValue: 1, useNativeDriver: true }),
+      ]).start();
+    }
+
+    wasActive.current = active;
+  }, [active, pop, reduced]);
+
   return (
     <Pressable
       accessibilityLabel={label}
       accessibilityRole="button"
       hitSlop={6}
       onPress={onPress}
-      style={styles.action}
+      style={(state) => [
+        styles.action,
+        onPage && styles.actionOnPage,
+        onPage && isHovered(state) && styles.actionHover,
+      ]}
     >
-      <ClayIcon
-        color={active ? activeColor : MEDIA_INK}
-        name={icon}
-        size={28}
-        weight={active ? 'fill' : 'bold'}
-      />
+      <Animated.View style={{ transform: [{ scale: pop }] }}>
+        <ClayIcon
+          color={active ? activeColor : onPage ? clayColors.text : MEDIA_INK}
+          name={icon}
+          size={onPage ? 24 : 28}
+          weight={active ? 'fill' : onPage ? 'regular' : 'bold'}
+        />
+      </Animated.View>
       {count !== undefined ? (
-        <ClayText style={styles.actionCount} variant="meta">
+        <ClayText style={[styles.actionCount, onPage && styles.actionCountOnPage]} variant="meta">
           {formatReelCount(count)}
         </ClayText>
       ) : null}
@@ -100,27 +132,62 @@ export const ReelOverlay = memo(function ReelOverlay({
   post,
 }: ReelOverlayProps) {
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
+  // Desktop web: the overlay covers the video card and the actions sit beside it, on the page.
+  const { isDesktop } = useLayout();
   const name = post.author.displayName?.trim() || post.author.username;
+  const muteLabel = isMuted ? 'Bật tiếng' : 'Tắt tiếng';
+  const muteIcon = isMuted ? 'SpeakerSlash' : 'SpeakerHigh';
+
+  const actions = (
+    <View style={[styles.actions, isDesktop && styles.actionsOnPage]}>
+      <ActionButton
+        active={post.isLiked}
+        count={post.likesCount}
+        icon="Heart"
+        label={post.isLiked ? 'Bỏ thích video' : 'Thích video'}
+        onPage={isDesktop}
+        onPress={onToggleLike}
+      />
+      <ActionButton
+        count={post.commentsCount}
+        icon="ChatCircle"
+        label="Xem bình luận"
+        onPage={isDesktop}
+        onPress={onOpenComments}
+      />
+      <ActionButton icon="ShareNetwork" label="Chia sẻ video" onPage={isDesktop} onPress={onShare} />
+      <ActionButton
+        active={post.isSaved}
+        // Saved is ink on light screens; on a dark video it is a filled white mark.
+        activeColor={isDesktop ? clayColors.saved : MEDIA_INK}
+        icon="BookmarkSimple"
+        label={post.isSaved ? 'Bỏ lưu video' : 'Lưu video'}
+        onPage={isDesktop}
+        onPress={onToggleSave}
+      />
+      <ActionButton icon="DotsThree" label="Tuỳ chọn khác" onPage={isDesktop} onPress={onOpenMenu} />
+      {isDesktop ? (
+        <ActionButton icon={muteIcon} label={muteLabel} onPage onPress={onToggleMute} />
+      ) : null}
+    </View>
+  );
 
   return (
     <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
       {/* Darkens the bottom so white text stays readable on bright videos. */}
-      <View pointerEvents="none" style={styles.scrim} />
+      <View pointerEvents="none" style={[styles.scrim, isDesktop && styles.scrimInCard]} />
 
-      <Pressable
-        accessibilityLabel={isMuted ? 'Bật tiếng' : 'Tắt tiếng'}
-        accessibilityRole="button"
-        hitSlop={8}
-        onPress={onToggleMute}
-        style={styles.mute}
-      >
-        <ClayIcon
-          color={MEDIA_INK}
-          name={isMuted ? 'SpeakerSlash' : 'SpeakerHigh'}
-          size={20}
-          weight="bold"
-        />
-      </Pressable>
+      {isDesktop ? null : (
+        <Pressable
+          accessibilityLabel={muteLabel}
+          accessibilityRole="button"
+          hitSlop={8}
+          onPress={onToggleMute}
+          style={styles.mute}
+        >
+          <ClayIcon color={MEDIA_INK} name={muteIcon} size={20} weight="bold" />
+        </Pressable>
+      )}
 
       <View pointerEvents="box-none" style={[styles.bottomRow, { paddingBottom: bottomInset }]}>
         {/* ── Author + caption ──────────────────────────── */}
@@ -130,7 +197,7 @@ export const ReelOverlay = memo(function ReelOverlay({
               accessibilityLabel={`Xem trang cá nhân của ${name}`}
               accessibilityRole="button"
               onPress={onPressAuthor}
-              style={styles.author}
+              style={(state) => [styles.author, isDesktop && isHovered(state) && styles.hoverOnMedia]}
             >
               <UserAvatar avatarUrl={post.author.avatarUrl} name={name} size={40} />
               <ClayText numberOfLines={1} style={styles.authorName} variant="body" weight="semiBold">
@@ -150,7 +217,7 @@ export const ReelOverlay = memo(function ReelOverlay({
                 accessibilityRole="button"
                 hitSlop={6}
                 onPress={onFollow}
-                style={styles.follow}
+                style={(state) => [styles.follow, isDesktop && isHovered(state) && styles.followHover]}
               >
                 <ClayText style={styles.followText} variant="caption">
                   Theo dõi
@@ -172,38 +239,15 @@ export const ReelOverlay = memo(function ReelOverlay({
           ) : null}
         </View>
 
-        {/* ── Actions ───────────────────────────────────── */}
-        <View style={styles.actions}>
-          <ActionButton
-            active={post.isLiked}
-            count={post.likesCount}
-            icon="Heart"
-            label={post.isLiked ? 'Bỏ thích video' : 'Thích video'}
-            onPress={onToggleLike}
-          />
-          <ActionButton
-            count={post.commentsCount}
-            icon="ChatCircle"
-            label="Xem bình luận"
-            onPress={onOpenComments}
-          />
-          <ActionButton icon="ShareNetwork" label="Chia sẻ video" onPress={onShare} />
-          <ActionButton
-            active={post.isSaved}
-            // Saved is ink on light screens; on a dark video it is a filled white mark.
-            activeColor={MEDIA_INK}
-            icon="BookmarkSimple"
-            label={post.isSaved ? 'Bỏ lưu video' : 'Lưu video'}
-            onPress={onToggleSave}
-          />
-          <ActionButton icon="DotsThree" label="Tuỳ chọn khác" onPress={onOpenMenu} />
-        </View>
+        {isDesktop ? null : actions}
       </View>
+
+      {isDesktop ? actions : null}
     </View>
   );
 });
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   action: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -216,12 +260,31 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.semiBold,
     marginTop: 2,
   },
+  actionCountOnPage: {
+    color: clayColors.text,
+  },
+  actionHover: {
+    backgroundColor: clayColors.surfaceWell,
+  },
+  actionOnPage: {
+    borderRadius: clayRadii.control,
+    minWidth: ACTIONS_ON_PAGE_WIDTH,
+  },
   // 44px buttons around 28px glyphs: 8px right padding puts the glyphs on the 16px margin.
   actions: {
     alignItems: 'center',
     gap: claySpacing.xs,
     paddingBottom: claySpacing.sm,
     paddingRight: claySpacing.sm,
+  },
+  // Outside the card, at its right edge, bottoms aligned.
+  actionsOnPage: {
+    bottom: 0,
+    left: '100%',
+    marginLeft: ACTIONS_ON_PAGE_GAP,
+    paddingBottom: 0,
+    paddingRight: 0,
+    position: 'absolute',
   },
   author: {
     alignItems: 'center',
@@ -265,9 +328,15 @@ const styles = StyleSheet.create({
     minHeight: 32,
     paddingHorizontal: claySpacing.md,
   },
+  followHover: {
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
   followText: {
     color: MEDIA_INK,
     fontFamily: fontFamilies.semiBold,
+  },
+  hoverOnMedia: {
+    opacity: 0.8,
   },
   info: {
     flex: 1,
@@ -307,4 +376,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
   },
-});
+  // The card's corners are round; the scrim must not show a square corner over them.
+  scrimInCard: {
+    borderBottomLeftRadius: clayRadii.media,
+    borderBottomRightRadius: clayRadii.media,
+  },
+}));

@@ -49,6 +49,7 @@ const messageSelect = {
     sensitive: true,
     storyId: true,
     createdAt: true,
+    recalledAt: true,
 } as const;
 
 const conversationSelect = {
@@ -63,6 +64,10 @@ const conversationSelect = {
     lastMessageAt: true,
     userAReadAt: true,
     userBReadAt: true,
+    userAClearedAt: true,
+    userBClearedAt: true,
+    userAMuted: true,
+    userBMuted: true,
     userA: { select: authorSelect },
     userB: { select: authorSelect },
 } as const;
@@ -81,6 +86,10 @@ type ConversationRow = {
     lastMessageAt: Date;
     userAReadAt: Date | null;
     userBReadAt: Date | null;
+    userAClearedAt: Date | null;
+    userBClearedAt: Date | null;
+    userAMuted: boolean;
+    userBMuted: boolean;
     userA: Author;
     userB: Author;
 };
@@ -94,7 +103,21 @@ type MessageRow = {
     sensitive: boolean;
     storyId: string | null;
     createdAt: Date;
+    recalledAt: Date | null;
 };
+
+type ReactionRow = { messageId: string; userId: string; type: string };
+
+// Chỉ số lượng theo loại, không kèm ai thả: hội thoại ẩn danh không được lộ danh tính.
+function countReactions(reactions: ReactionRow[]) {
+    const counts = new Map<string, number>();
+
+    for (const { type } of reactions) {
+        counts.set(type, (counts.get(type) ?? 0) + 1);
+    }
+
+    return [...counts].map(([type, count]) => ({ type, count })).sort((a, b) => b.count - a.count);
+}
 
 // `code` (và `extra`) để app hiện thông báo tiếng Việt mà không phải so chuỗi.
 function messageError(
@@ -154,21 +177,84 @@ export class MessagesService {
                 | 'userAReadAt'
                 | 'userBReadAt',
             peerReadAt: isA ? conversation.userBReadAt : conversation.userAReadAt,
+            myClearedField: (isA ? 'userAClearedAt' : 'userBClearedAt') as
+                | 'userAClearedAt'
+                | 'userBClearedAt',
+            myMutedField: (isA ? 'userAMuted' : 'userBMuted') as 'userAMuted' | 'userBMuted',
+            visible: this.visibleWhere(conversation, userId),
         };
+    }
+
+    // Tin nhắn người xem còn thấy: chưa "xóa ở phía tôi", và mới hơn lần họ xóa hội thoại.
+    private visibleWhere(conversation: ConversationRow, userId: string) {
+        const clearedAt = conversation.userAId === userId
+            ? conversation.userAClearedAt
+            : conversation.userBClearedAt;
+
+        return {
+            conversationId: conversation.id,
+            hides: { none: { userId } },
+            ...(clearedAt ? { createdAt: { gt: clearedAt } } : {}),
+        };
+    }
+
+    // Tin nhắn thuộc hội thoại mà người gọi còn thấy; không thì 404.
+    private async requireMessage(messageId: string, visible: ReturnType<MessagesService['visibleWhere']>) {
+        const message = await this.prisma.message.findFirst({
+            where: { ...visible, id: messageId },
+            select: messageSelect,
+        });
+
+        if (!message) {
+            throw new NotFoundException('Message not found');
+        }
+
+        return message;
+    }
+
+    // Cảm xúc của nhiều tin nhắn trong một truy vấn.
+    private async reactionsOf(messageIds: string[]): Promise<ReactionRow[]> {
+        return messageIds.length
+            ? this.prisma.messageReaction.findMany({
+                where: { messageId: { in: messageIds } },
+                select: { messageId: true, userId: true, type: true },
+            })
+            : [];
+    }
+
+    // Báo cho cả hai bên; người nhận đã xóa tin nhắn chờ thì không bị làm phiền (như khi gửi tin).
+    private emitToMembers(conversation: ConversationRow, userId: string, payload: unknown, event: string) {
+        const peerId = conversation.userAId === userId ? conversation.userBId : conversation.userAId;
+        const peerDeclined = conversation.status === 'DECLINED' && conversation.requesterId === userId;
+
+        for (const target of peerDeclined ? [userId] : [peerId, userId]) {
+            void this.gateway.emitToUser(target, payload, event).catch(() => undefined);
+        }
     }
 
     // ── Cách một người nhìn thấy hội thoại và tin nhắn ─────────────────────────
 
-    private viewMessage(message: MessageRow, conversation: ConversationRow, viewerId: string) {
+    // `reactions`: cảm xúc đã tải sẵn (của nhiều tin cũng được, hàm tự lọc theo tin này).
+    private viewMessage(
+        { recalledAt, ...message }: MessageRow,
+        conversation: ConversationRow,
+        viewerId: string,
+        reactions: ReactionRow[] = [],
+    ) {
         const hidden = hiddenUserOf(conversation);
         const fromOther = message.senderId !== viewerId;
-        // Không chữ, không ảnh: chỉ xảy ra khi người gửi đã xóa tài khoản (users.service, deleteAccount).
-        const deleted = message.content === null && message.imageUrl === null;
+        const recalled = recalledAt !== null;
+        // Không chữ, không ảnh mà không phải thu hồi: người gửi đã xóa tài khoản (users.service, deleteAccount).
+        const deleted = !recalled && message.content === null && message.imageUrl === null;
+        const mine = reactions.filter((reaction) => reaction.messageId === message.id);
 
         return {
             ...message,
             content: deleted ? 'Tin nhắn đã bị xóa' : message.content,
             deleted,
+            recalled,
+            reactions: countReactions(mine),
+            myReaction: mine.find((reaction) => reaction.userId === viewerId)?.type ?? null,
             senderId: hidden && message.senderId === hidden && viewerId !== hidden
                 ? ANONYMOUS_USER_ID
                 : message.senderId,
@@ -185,6 +271,7 @@ export class MessagesService {
         viewerId: string,
         lastMessage: MessageRow | null,
         unreadCount: number,
+        reactions: ReactionRow[] = [],
     ) {
         const isA = conversation.userAId === viewerId;
         const peerId = isA ? conversation.userBId : conversation.userAId;
@@ -197,7 +284,7 @@ export class MessagesService {
         return {
             id: conversation.id,
             peer: hidden === peerId ? ANONYMOUS_PEER : isA ? conversation.userB : conversation.userA,
-            lastMessage: lastMessage ? this.viewMessage(lastMessage, conversation, viewerId) : null,
+            lastMessage: lastMessage ? this.viewMessage(lastMessage, conversation, viewerId, reactions) : null,
             lastMessageAt: conversation.lastMessageAt,
             unreadCount,
             status,
@@ -210,6 +297,8 @@ export class MessagesService {
                 }
                 : null,
             closed: conversation.closedAt !== null,
+            // Người xem đã tắt thông báo đẩy của hội thoại này.
+            muted: isA ? conversation.userAMuted : conversation.userBMuted,
             // Ẩn danh: chỉ chữ. Tin nhắn chờ: người mở chỉ gửi chữ cho tới khi được trả lời.
             canSendImages:
                 conversation.kind === 'DIRECT' && (status === 'ACCEPTED' || !isRequester),
@@ -421,16 +510,31 @@ export class MessagesService {
               AND m."createdAt" > COALESCE(
                     CASE WHEN c."userAId" = ${userId} THEN c."userAReadAt" ELSE c."userBReadAt" END,
                     'epoch'::timestamp)
+              AND NOT EXISTS (
+                    SELECT 1 FROM "MessageHide" h
+                    WHERE h."messageId" = m.id AND h."userId" = ${userId})
             GROUP BY m."conversationId"`;
 
         return new Map(rows.map((row) => [row.id, row.unread]));
     }
 
-    // Hội thoại người xem thấy trong hộp thư: có tin nhắn, không bị đóng, không phải tin chờ mình đã xóa.
+    // Hội thoại người xem thấy trong hộp thư: có tin nhắn, không bị đóng, không phải tin chờ mình đã xóa,
+    // và có tin mới hơn lần mình xóa hội thoại.
     private inboxWhere(userId: string, blocked: string[]) {
+        const { fields } = this.prisma.conversation;
+
         return {
-            OR: [{ userAId: userId }, { userBId: userId }],
-            messages: { some: {} },
+            OR: [
+                {
+                    userAId: userId,
+                    OR: [{ userAClearedAt: null }, { lastMessageAt: { gt: fields.userAClearedAt } }],
+                },
+                {
+                    userBId: userId,
+                    OR: [{ userBClearedAt: null }, { lastMessageAt: { gt: fields.userBClearedAt } }],
+                },
+            ],
+            messages: { some: { hides: { none: { userId } } } },
             closedAt: null,
             NOT: { status: 'DECLINED', requesterId: { not: userId } },
             ...(blocked.length
@@ -451,6 +555,7 @@ export class MessagesService {
                 select: {
                     ...conversationSelect,
                     messages: {
+                        where: { hides: { none: { userId } } },
                         orderBy: { createdAt: 'desc' },
                         take: 1,
                         select: messageSelect,
@@ -459,14 +564,24 @@ export class MessagesService {
             }),
             this.unreadByConversation(userId),
         ]);
+        // Tin mới nhất chưa ẩn mà vẫn cũ hơn lần xóa hội thoại: người xem không còn tin nào, bỏ hội thoại.
+        const shown = conversations.filter(({ messages, ...conversation }) => {
+            const clearedAt = conversation.userAId === userId
+                ? conversation.userAClearedAt
+                : conversation.userBClearedAt;
+
+            return messages[0] && (!clearedAt || messages[0].createdAt > clearedAt);
+        });
+        const reactions = await this.reactionsOf(shown.map(({ messages }) => messages[0].id));
 
         return {
-            data: conversations.map(({ messages, ...conversation }) =>
+            data: shown.map(({ messages, ...conversation }) =>
                 this.viewConversation(
                     conversation,
                     userId,
-                    messages[0] ?? null,
+                    messages[0],
                     unread.get(conversation.id) ?? 0,
+                    reactions,
                 ),
             ),
         };
@@ -497,26 +612,35 @@ export class MessagesService {
     }
 
     // Phân trang ngược thời gian: `before` là createdAt của tin cũ nhất đang có ở client.
+    // `q`: tìm trong nội dung, không phân biệt hoa thường (tin thu hồi không còn nội dung nên tự loại).
     async findMessages(
         userId: string,
         conversationId: string,
         before: string | undefined,
         limit: number,
+        q?: string,
     ) {
-        const { conversation, peerReadAt } = await this.requireMember(conversationId, userId);
+        const { conversation, peerReadAt, visible } = await this.requireMember(conversationId, userId);
 
         const rows = await this.prisma.message.findMany({
             where: {
-                conversationId,
-                ...(before ? { createdAt: { lt: new Date(before) } } : {}),
+                ...visible,
+                // AND: `visible` có thể đã có điều kiện createdAt (mốc xóa hội thoại).
+                AND: [
+                    before ? { createdAt: { lt: new Date(before) } } : {},
+                    // % và _ là ký tự đại diện của LIKE: người dùng gõ thì phải khớp đúng ký tự đó.
+                    q ? { content: { contains: q.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } } : {},
+                ],
             },
             orderBy: { createdAt: 'desc' },
             take: limit + 1,
             select: messageSelect,
         });
+        const page = rows.slice(0, limit);
+        const reactions = await this.reactionsOf(page.map((row) => row.id));
 
         return {
-            data: rows.slice(0, limit).map((row) => this.viewMessage(row, conversation, userId)),
+            data: page.map((row) => this.viewMessage(row, conversation, userId, reactions)),
             meta: {
                 hasMore: rows.length > limit,
                 // Tin nhắn chờ: người mở không biết người kia đã đọc hay chưa.
@@ -711,7 +835,10 @@ export class MessagesService {
                 .catch(() => undefined);
         }
 
-        if (!peerDeclined) {
+        // Người nhận đã tắt thông báo hội thoại này: không push (socket ở trên vẫn gửi).
+        const peerMuted = updated.userAId === peerId ? updated.userAMuted : updated.userBMuted;
+
+        if (!peerDeclined && !peerMuted) {
             const fromHidden = hiddenUserOf(updated) === userId;
             const sender = fromHidden
                 ? ANONYMOUS_PEER
@@ -734,7 +861,132 @@ export class MessagesService {
         return { data: this.viewMessage(message, updated, userId) };
     }
 
+    // ── Thao tác trên tin nhắn ─────────────────────────────────────────────────
+
+    // Thả, đổi (type) hoặc gỡ (null) cảm xúc của mình trên một tin nhắn.
+    async react(userId: string, conversationId: string, messageId: string, type: string | null) {
+        const { conversation, peerId, visible } = await this.requireMember(conversationId, userId);
+        const message = await this.requireMessage(messageId, visible);
+
+        if (conversation.closedAt) {
+            throw messageError(HttpStatus.FORBIDDEN, 'CONVERSATION_CLOSED', 'This conversation has been closed');
+        }
+
+        // Như khi gửi tin: đã chặn nhau thì không tác động được lên người kia.
+        if ((await blockedUserIds(this.prisma, userId)).includes(peerId)) {
+            throw new ForbiddenException('You cannot message this user');
+        }
+
+        if (message.recalledAt) {
+            throw new BadRequestException('Message has been recalled');
+        }
+
+        if (type) {
+            await this.prisma.messageReaction.upsert({
+                where: { messageId_userId: { messageId, userId } },
+                create: { messageId, userId, type },
+                update: { type },
+            });
+        } else {
+            await this.prisma.messageReaction.deleteMany({ where: { messageId, userId } });
+        }
+
+        const reactions = await this.reactionsOf([messageId]);
+
+        this.emitToMembers(
+            conversation,
+            userId,
+            { conversationId, messageId, reactions: countReactions(reactions) },
+            'message:reaction',
+        );
+
+        return { data: this.viewMessage(message, conversation, userId, reactions) };
+    }
+
+    // Người gửi thu hồi tin: mất nội dung, ảnh và cảm xúc ở cả hai bên. Gọi lại không sao.
+    async recall(userId: string, conversationId: string, messageId: string) {
+        const { conversation, visible } = await this.requireMember(conversationId, userId);
+        const message = await this.requireMessage(messageId, visible);
+
+        if (message.senderId !== userId) {
+            throw new ForbiddenException('Only the sender can recall a message');
+        }
+
+        if (message.recalledAt) {
+            return { data: this.viewMessage(message, conversation, userId) };
+        }
+
+        const [recalled] = await this.prisma.$transaction([
+            this.prisma.message.update({
+                where: { id: messageId },
+                data: { recalledAt: new Date(), content: null, imageUrl: null, sensitive: false },
+                select: messageSelect,
+            }),
+            this.prisma.messageReaction.deleteMany({ where: { messageId } }),
+        ]);
+
+        if (message.imageUrl) {
+            // Ảnh nằm trong bản chụp của một báo cáo đang mở là bằng chứng: giữ lại (như deleteAccount).
+            const openReports = await this.prisma.report.findMany({
+                where: { status: 'OPEN', targetType: 'CONVERSATION', targetId: conversationId },
+                select: { snapshot: true },
+            });
+
+            if (!JSON.stringify(openReports).includes(JSON.stringify(message.imageUrl))) {
+                await this.storageService.removeByUrls([message.imageUrl]);
+            }
+        }
+
+        this.emitToMembers(conversation, userId, { conversationId, messageId }, 'message:recalled');
+
+        return { data: this.viewMessage(recalled, conversation, userId) };
+    }
+
+    // "Xóa ở phía tôi": chỉ ẩn với người gọi, người kia vẫn thấy.
+    async hideMessage(userId: string, conversationId: string, messageId: string) {
+        const { visible } = await this.requireMember(conversationId, userId);
+
+        await this.requireMessage(messageId, visible);
+        await this.prisma.messageHide.upsert({
+            where: { messageId_userId: { messageId, userId } },
+            create: { messageId, userId },
+            update: {},
+        });
+
+        return { data: { id: messageId } };
+    }
+
     // ── Trạng thái hội thoại ───────────────────────────────────────────────────
+
+    // "Xóa hội thoại" phía người gọi: tin tới lúc này biến mất với họ, hội thoại hiện lại khi có tin mới.
+    // Người kia không bị ảnh hưởng và không được báo (không phát message:read).
+    async clear(userId: string, conversationId: string) {
+        const { conversation, myClearedField, myReadField } = await this.requireMember(
+            conversationId,
+            userId,
+        );
+        // Không sớm hơn tin cuối, phòng đồng hồ lệch giữa các máy chủ.
+        const clearedAt = new Date(Math.max(Date.now(), conversation.lastMessageAt.getTime()));
+
+        await this.prisma.conversation.update({
+            where: { id: conversationId },
+            data: { [myClearedField]: clearedAt, [myReadField]: clearedAt },
+        });
+
+        return { data: { cleared: true } };
+    }
+
+    // Tắt / bật thông báo đẩy của hội thoại cho người gọi.
+    async setMuted(userId: string, conversationId: string, muted: boolean) {
+        const { myMutedField } = await this.requireMember(conversationId, userId);
+        const updated = await this.prisma.conversation.update({
+            where: { id: conversationId },
+            data: { [myMutedField]: muted },
+            select: conversationSelect,
+        });
+
+        return { data: this.viewConversation(updated, userId, null, 0) };
+    }
 
     async markRead(userId: string, conversationId: string) {
         const { conversation, peerId, myReadField } = await this.requireMember(

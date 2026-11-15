@@ -50,6 +50,8 @@ export function ForgotPasswordScreen({ navigation }: ForgotPasswordScreenProps) 
   return (
     <AuthScreenContainer
       back={{ label: 'Đăng nhập', onPress: () => navigation.navigate('Login') }}
+      icon="LockKey"
+      step={{ current: 1, total: 3 }}
       subtitle="Nhập email của tài khoản. Chúng tôi sẽ gửi một mã gồm 6 chữ số để bạn đặt lại mật khẩu."
       title="Quên mật khẩu"
     >

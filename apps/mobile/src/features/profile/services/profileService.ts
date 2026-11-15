@@ -10,7 +10,7 @@ import type { AuthUser } from '../../auth/services/authService';
 import { MOCK_POSTS } from '../../feed/mockData';
 import { mapApiPostList, type ApiPostListResponse } from '../../feed/services/postMapper';
 import type { Post, PostAuthor } from '../../feed/types';
-import { toUploadPart } from '../../post/services/postService';
+import { appendUploadPart } from '../../post/services/postService';
 import type {
   SuggestedUser,
   UpdateProfilePayload,
@@ -188,7 +188,7 @@ export const profileService = {
     if (payload.avatar) {
       const form = new FormData();
 
-      form.append('avatar', toUploadPart(payload.avatar.uri, 0, payload.avatar) as unknown as Blob);
+      await appendUploadPart(form, 'avatar', payload.avatar.uri, 0, payload.avatar);
       await httpClient.requestForm<{ data: AuthUser }>({
         form,
         method: 'POST',
@@ -201,7 +201,7 @@ export const profileService = {
     if (payload.cover) {
       const form = new FormData();
 
-      form.append('cover', toUploadPart(payload.cover.uri, 0, payload.cover) as unknown as Blob);
+      await appendUploadPart(form, 'cover', payload.cover.uri, 0, payload.cover);
       await httpClient.requestForm<{ data: AuthUser }>({
         form,
         method: 'POST',

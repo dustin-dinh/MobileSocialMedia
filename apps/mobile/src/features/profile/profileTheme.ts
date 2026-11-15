@@ -1,7 +1,8 @@
 import { clayColors } from '../../theme/colors';
 import { clayRadii } from '../../theme/spacing';
+import { themed } from '../../theme/themed';
 
-export const profileColors = {
+export const profileColors = themed(() => ({
   background: clayColors.canvas,
   border: clayColors.border,
   caption: clayColors.caption,
@@ -19,7 +20,7 @@ export const profileColors = {
   canvas: clayColors.canvas,
   surfaceWell: clayColors.surfaceWell,
   onPrimary: clayColors.onPrimary,
-} as const;
+}) as const);
 
 export const profileRadii = {
   avatar: 48,

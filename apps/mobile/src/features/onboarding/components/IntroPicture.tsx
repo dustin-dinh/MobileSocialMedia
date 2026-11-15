@@ -1,6 +1,7 @@
 import { Image } from 'expo-image';
-import { useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import type { HostInstance } from 'react-native';
 
 import { ClayIcon } from '../../../components/icons/ClayIcon';
 import { ClayText } from '../../../components/ui/ClayText';
@@ -10,6 +11,7 @@ import { PostCard } from '../../feed/components/PostCard';
 import { SENSITIVE_BLUR_RADIUS, SensitiveCover } from '../../feed/components/SensitiveCover';
 import { MOCK_POSTS } from '../../feed/mockData';
 import { ReelOverlay } from '../../reel/components/ReelOverlay';
+import { themed } from '../../../theme/themed';
 
 export type IntroPictureKind = 'post' | 'reel' | 'safety';
 
@@ -82,9 +84,23 @@ function Fragment({ kind }: { kind: IntroPictureKind }) {
  * out at phone width and shrunk to the frame's width. On a short screen the
  * post is cut at the bottom and the reel at the top (its controls sit low);
  * the chat shrinks further (not below MIN_CHAT_SCALE) so both safety marks stay in view.
+ *
+ * `layoutWidth` is the width the fragment is laid out at before it is shrunk:
+ * the window's on a phone (the default), a fixed one where the window is not
+ * phone-sized (the desktop sign-in page).
  */
-export function IntroPicture({ kind }: { kind: IntroPictureKind }) {
-  const { width: windowWidth } = useWindowDimensions();
+export function IntroPicture({
+  kind,
+  layoutWidth,
+  style,
+}: {
+  kind: IntroPictureKind;
+  layoutWidth?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const windowSize = useWindowDimensions();
+  const windowWidth = layoutWidth ?? windowSize.width;
+  const areaRef = useRef<HostInstance>(null);
   const [area, setArea] = useState<{ height: number; width: number } | null>(null);
   const [naturalHeight, setNaturalHeight] = useState(0);
 
@@ -99,13 +115,22 @@ export function IntroPicture({ kind }: { kind: IntroPictureKind }) {
   const frameHeight = area ? Math.min(area.height, (fillHeight ?? naturalHeight) * scale + 2) : 0;
   const fromTop = kind === 'post';
 
+  // Web only: hidden from assistive technology is not enough there, the fragment's
+  // buttons would still take keyboard focus. Native has no Tab order to leave.
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      (areaRef.current as unknown as HTMLElement | null)?.setAttribute('inert', '');
+    }
+  }, []);
+
   return (
     <View
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
       onLayout={(event) => setArea(event.nativeEvent.layout)}
       pointerEvents="none"
-      style={styles.area}
+      ref={areaRef}
+      style={[styles.area, style]}
     >
       {area ? (
         <View style={[styles.frame, { height: frameHeight, width: windowWidth * scale + 2 }]}>
@@ -130,7 +155,7 @@ export function IntroPicture({ kind }: { kind: IntroPictureKind }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   area: {
     alignItems: 'center',
     flex: 1,
@@ -200,4 +225,4 @@ const styles = StyleSheet.create({
     color: clayColors.warningInk,
     flexShrink: 1,
   },
-});
+}));

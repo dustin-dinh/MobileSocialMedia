@@ -6,7 +6,7 @@ import { ConfigService } from "@nestjs/config";
 import nodemailer, { type Transporter } from "nodemailer";
 
 const OTP_WARNING =
-    "Không chia sẻ mã này với bất kỳ ai. MobileSocialMedia không bao giờ yêu cầu bạn cung cấp mã qua điện thoại, tin nhắn hay email. (Do not share this code with anyone.)";
+    "Không chia sẻ mã này với bất kỳ ai. Clover không bao giờ yêu cầu bạn cung cấp mã qua điện thoại, tin nhắn hay email. (Do not share this code with anyone.)";
 
 @Injectable()
 export class MailService {
@@ -29,14 +29,14 @@ export class MailService {
             await this.transporter.sendMail({
                 from: this.config.getOrThrow<string>("MAIL_FROM"),
                 to: email,
-                subject: "Mã xác thực email MobileSocialMedia",
+                subject: "Mã xác thực email Clover",
                 text: `Mã xác thực của bạn là ${otp}. Mã hết hạn sau 5 phút.
 
 ${OTP_WARNING}`,
                 html: `
           <div style="font-family:Arial,sans-serif;line-height:1.6">
             <h2>Xác thực email của bạn</h2>
-            <p>Nhập mã này trong ứng dụng MobileSocialMedia:</p>
+            <p>Nhập mã này trong ứng dụng Clover:</p>
             <p style="font-size:30px;font-weight:bold;letter-spacing:8px">
               ${otp}
             </p>
@@ -58,7 +58,7 @@ ${OTP_WARNING}`,
             await this.transporter.sendMail({
                 from: this.config.getOrThrow<string>("MAIL_FROM"),
                 to: email,
-                subject: "Mã đặt lại mật khẩu MobileSocialMedia",
+                subject: "Mã đặt lại mật khẩu Clover",
                 text: [
                     `Mã đặt lại mật khẩu của bạn là: ${otp}`,
                     "",
@@ -69,7 +69,7 @@ ${OTP_WARNING}`,
                 html: `
         <div style="font-family:Arial,sans-serif;line-height:1.6">
           <h2>Đặt lại mật khẩu</h2>
-          <p>Nhập mã này trong ứng dụng MobileSocialMedia:</p>
+          <p>Nhập mã này trong ứng dụng Clover:</p>
           <p style="font-size:30px;font-weight:bold;letter-spacing:8px">
             ${otp}
           </p>
@@ -91,7 +91,7 @@ ${OTP_WARNING}`,
             await this.transporter.sendMail({
                 from: this.config.getOrThrow<string>("MAIL_FROM"),
                 to: email,
-                subject: "Mã đăng nhập MobileSocialMedia",
+                subject: "Mã đăng nhập Clover",
                 text: [
                     `Mã đăng nhập của bạn là: ${otp}`,
                     "",
@@ -102,7 +102,7 @@ ${OTP_WARNING}`,
                 html: `
         <div style="font-family:Arial,sans-serif;line-height:1.6">
           <h2>Mã đăng nhập</h2>
-          <p>Nhập mã này trong ứng dụng MobileSocialMedia để hoàn tất đăng nhập:</p>
+          <p>Nhập mã này trong ứng dụng Clover để hoàn tất đăng nhập:</p>
           <p style="font-size:30px;font-weight:bold;letter-spacing:8px">
             ${otp}
           </p>

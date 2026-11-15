@@ -9,13 +9,17 @@
  */
 import { USE_MOCK_API } from '../../../config/runtime';
 import { httpClient } from '../../../services/httpClient';
+import type { ReactionType } from '../../feed/reactions';
 import type { PostAuthor } from '../../feed/types';
-import { toUploadPart } from '../../post/services/postService';
+import { appendUploadPart } from '../../post/services/postService';
 
 /** Stands in for the hidden sender of an anonymous conversation. */
 export const ANONYMOUS_USER_ID = 'anonymous';
 
+export type MessageReaction = { count: number; type: ReactionType };
+
 export type Message = {
+  /** Null for an image without text and for a recalled message. */
   content: string | null;
   conversationId: string;
   createdAt: string;
@@ -31,6 +35,12 @@ export type Message = {
   imageUrl: string | null;
   /** Local only: shown at once, still on its way to the server. */
   pending?: boolean;
+  /** The caller's own reaction. */
+  myReaction?: ReactionType | null;
+  /** Highest count first. */
+  reactions?: MessageReaction[];
+  /** The sender took it back: no text, image or reactions left, for both people. */
+  recalled?: boolean;
   senderId: string;
 };
 
@@ -50,6 +60,8 @@ export type Conversation = {
   isRequest: boolean;
   lastMessage: Message | null;
   lastMessageAt: string;
+  /** The caller gets no push for this conversation. */
+  muted?: boolean;
   peer: PostAuthor;
   status: 'ACCEPTED' | 'PENDING';
   unreadCount: number;
@@ -126,7 +138,10 @@ const mockThreads: MockThread[] = [
     { avatarUrl: unsplash('1494790108377-be9c29b29330'), displayName: 'Minh Trần', id: 'user-003', username: 'minhtran' },
     [
       ['peer', 'Ảnh ruộng bậc thang hôm qua đẹp quá, bạn chụp bằng máy gì vậy?', 95],
-      ['me', 'Mình chụp bằng điện thoại thôi, chỉnh màu nhẹ trên app.', 90],
+      ['me', 'Mình chụp bằng điện thoại thôi, chỉnh màu nhẹ trên app.', 90, {
+        reactions: [{ count: 1, type: 'LOVE' }],
+      }],
+      ['me', '', 85, { content: null, recalled: true }],
       ['peer', 'Gửi mình bản gốc được không? Mình muốn in ra treo phòng.', 14],
       ['peer', '', 12, {
         content: null,
@@ -143,6 +158,7 @@ const mockThreads: MockThread[] = [
       ['me', 'Thứ Sáu này team họp lúc mấy giờ nhỉ?', 300],
       ['peer', '9 giờ sáng nha, phòng họp tầng 3. Tài liệu ở đây: https://docs.google.com/document/d/hop-thu-sau', 280],
     ],
+    { muted: true },
   ),
   thread(
     'mock-conversation-4',
@@ -176,13 +192,29 @@ function mockConversation(id = 'mock-conversation-1'): Conversation {
 }
 
 function mockInbox(): Conversation[] {
+  // As the API: a conversation with no visible message left is not listed.
   return mockThreads
+    .filter((t) => t.messages.length > 0)
     .map((t) => mockConversation(t.id))
     .sort((a, b) => b.lastMessageAt.localeCompare(a.lastMessageAt));
 }
 
 /** Newest first, as the API pages them. */
 const mockMessagesOf = (id: string) => [...(mockThreads.find((t) => t.id === id)?.messages ?? [])].reverse();
+
+/** Change one mock message in place and return the new copy. */
+function mockPatch(conversationId: string, messageId: string, patch: (message: Message) => Message): Message {
+  const messages = mockThreads.find((t) => t.id === conversationId)?.messages ?? [];
+  const index = messages.findIndex((message) => message.id === messageId);
+
+  if (index === -1) {
+    throw new Error('Không tìm thấy tin nhắn.');
+  }
+
+  messages[index] = patch(messages[index]);
+
+  return messages[index];
+}
 
 export const messageService = {
   /** Conversations that already have messages, newest first. */
@@ -323,7 +355,7 @@ export const messageService = {
         form.append('content', message.content);
       }
 
-      form.append('image', toUploadPart(message.image.uri, 0, message.image) as unknown as Blob);
+      await appendUploadPart(form, 'image', message.image.uri, 0, message.image);
 
       const response = await httpClient.requestForm<{ data: Message }>({
         form,
@@ -344,6 +376,126 @@ export const messageService = {
     });
 
     return response.data;
+  },
+
+  /** Set the caller's reaction (one per message), or remove it with `null`. */
+  async setReaction(conversationId: string, messageId: string, type: ReactionType | null): Promise<Message> {
+    if (USE_MOCK_API) {
+      // Only the caller reacts in the mock, so their reaction is the whole list.
+      return mockPatch(conversationId, messageId, (message) => ({
+        ...message,
+        myReaction: type,
+        reactions: type ? [{ count: 1, type }] : [],
+      }));
+    }
+
+    const response = await httpClient.requestJson<{ data: Message }, { type: ReactionType } | undefined>({
+      body: type ? { type } : undefined,
+      method: type ? 'PUT' : 'DELETE',
+      path: `conversations/${conversationId}/messages/${messageId}/reaction`,
+    });
+
+    return response.data;
+  },
+
+  /** Sender only: take the message back for both people. */
+  async recall(conversationId: string, messageId: string): Promise<Message> {
+    if (USE_MOCK_API) {
+      return mockPatch(conversationId, messageId, (message) => ({
+        ...message,
+        content: null,
+        imageUrl: null,
+        myReaction: null,
+        reactions: [],
+        recalled: true,
+      }));
+    }
+
+    const response = await httpClient.requestJson<{ data: Message }>({
+      method: 'POST',
+      path: `conversations/${conversationId}/messages/${messageId}/recall`,
+    });
+
+    return response.data;
+  },
+
+  /** Hide one message for the caller only. Cannot be undone. */
+  async deleteMessage(conversationId: string, messageId: string): Promise<void> {
+    if (USE_MOCK_API) {
+      const found = mockThreads.find((t) => t.id === conversationId);
+
+      if (found) {
+        found.messages = found.messages.filter((message) => message.id !== messageId);
+      }
+
+      return;
+    }
+
+    await httpClient.requestVoid({
+      method: 'DELETE',
+      path: `conversations/${conversationId}/messages/${messageId}`,
+    });
+  },
+
+  /** Delete the conversation for the caller only; it comes back when a newer message arrives. */
+  async clearConversation(conversationId: string): Promise<void> {
+    if (USE_MOCK_API) {
+      const found = mockThreads.find((t) => t.id === conversationId);
+
+      if (found) {
+        found.messages = [];
+        found.unreadCount = 0;
+      }
+
+      return;
+    }
+
+    await httpClient.requestVoid({ method: 'DELETE', path: `conversations/${conversationId}` });
+  },
+
+  /** Stop or resume the pushes of one conversation. */
+  async setMuted(conversationId: string, muted: boolean): Promise<Conversation> {
+    if (USE_MOCK_API) {
+      const found = mockThreads.find((t) => t.id === conversationId);
+
+      if (found) {
+        found.muted = muted;
+      }
+
+      return mockConversation(conversationId);
+    }
+
+    const response = await httpClient.requestJson<{ data: Conversation }, { muted: boolean }>({
+      body: { muted },
+      method: 'PUT',
+      path: `conversations/${conversationId}/mute`,
+    });
+
+    return response.data;
+  },
+
+  /** Messages whose text contains `query`, newest first; pages like `getMessages`. */
+  async search(conversationId: string, query: string, before?: string): Promise<MessagePage> {
+    if (USE_MOCK_API) {
+      const needle = query.trim().toLowerCase();
+
+      return {
+        conversation: null,
+        hasMore: false,
+        messages: before
+          ? []
+          : mockMessagesOf(conversationId).filter((message) => message.content?.toLowerCase().includes(needle)),
+        peerReadAt: null,
+      };
+    }
+
+    const paging = before ? `&before=${encodeURIComponent(before)}` : '';
+    const response = await httpClient.requestJson<{ data: Message[]; meta: { hasMore: boolean } }>({
+      method: 'GET',
+      path: `conversations/${conversationId}/messages?q=${encodeURIComponent(query.trim())}${paging}`,
+    });
+
+    return { conversation: null, hasMore: response.meta.hasMore, messages: response.data, peerReadAt: null };
   },
 
   async markRead(conversationId: string): Promise<void> {

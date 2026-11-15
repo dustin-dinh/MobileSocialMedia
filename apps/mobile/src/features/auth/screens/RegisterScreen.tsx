@@ -1,6 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useRef, useState } from 'react';
 import { type TextInput } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 
 import { isGoogleSignInAvailable } from '../../../config/google';
 import type { AuthStackParamList } from '../../../navigation/types';
@@ -12,6 +13,7 @@ import { FormMessage } from '../components/FormMessage';
 import { GoogleButton } from '../components/GoogleButton';
 import { LegalConsent } from '../components/LegalConsent';
 import { PrimaryButton } from '../components/PrimaryButton';
+import { RegisterShowcase } from '../components/RegisterShowcase';
 import { formatBirthDateInput } from '../birthDate';
 import { useAuthSubmission } from '../hooks/useAuthSubmission';
 import { authService, TwoFactorRequiredError } from '../services/authService';
@@ -31,14 +33,16 @@ const INITIAL_VALUES: RegisterFormValues = {
   username: '',
 };
 
+const PANEL_STATEMENT = 'Dành cho người từ 18 tuổi, với các lớp bảo vệ bật sẵn khi nhắn tin.';
+
 export function RegisterScreen({ navigation }: RegisterScreenProps) {
   const [errors, setErrors] = useState<FieldErrors<keyof RegisterFormValues>>({});
   const [values, setValues] = useState<RegisterFormValues>(INITIAL_VALUES);
   const [hasAgreed, setHasAgreed] = useState(false);
-  const emailInputRef = useRef<TextInput | null>(null);
-  const passwordInputRef = useRef<TextInput | null>(null);
-  const confirmPasswordInputRef = useRef<TextInput | null>(null);
-  const birthDateInputRef = useRef<TextInput | null>(null);
+  const emailInputRef = useRef<TextInputInstance | null>(null);
+  const passwordInputRef = useRef<TextInputInstance | null>(null);
+  const confirmPasswordInputRef = useRef<TextInputInstance | null>(null);
+  const birthDateInputRef = useRef<TextInputInstance | null>(null);
   const { signInWithGoogle } = useAuthSession();
   const { isSubmitting, reset, submit, submissionMessage, submissionTone } = useAuthSubmission();
 
@@ -51,6 +55,11 @@ export function RegisterScreen({ navigation }: RegisterScreenProps) {
   };
 
   const handleSubmit = () => {
+    // Enter in the last field must not get past the consent box the button waits for.
+    if (!hasAgreed) {
+      return;
+    }
+
     const nextErrors = validateRegister(values);
 
     setErrors(nextErrors);
@@ -93,10 +102,11 @@ export function RegisterScreen({ navigation }: RegisterScreenProps) {
 
   return (
     <AuthScreenContainer
+      desktopAside={<RegisterShowcase statement={PANEL_STATEMENT} />}
       footerActionLabel="Đăng nhập"
       footerPrompt="Đã có tài khoản?"
       onFooterAction={() => navigation.navigate('Login')}
-      subtitle="Mobile Social chỉ dành cho người từ 18 tuổi trở lên."
+      subtitle="Clover chỉ dành cho người từ 18 tuổi trở lên."
       title="Tạo tài khoản"
     >
       <AuthTextInput
@@ -150,11 +160,11 @@ export function RegisterScreen({ navigation }: RegisterScreenProps) {
         editable={!isSubmitting}
         error={errors.password}
         inputRef={passwordInputRef}
+        hint="Ít nhất 8 ký tự."
         label="Mật khẩu"
         onChangeText={(value) => updateField('password', value)}
         onSubmitEditing={() => confirmPasswordInputRef.current?.focus()}
         password
-        placeholder="Ít nhất 8 ký tự"
         returnKeyType="next"
         textContentType="newPassword"
         value={values.password}

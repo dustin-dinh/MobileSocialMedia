@@ -110,7 +110,21 @@ export class AdminService implements OnModuleInit {
             this.prisma.auditLog.count(),
         ]);
 
-        return { data: rows, meta: pageMeta(page, limit, total) };
+        // Tên người bị tác động (chỉ khi đối tượng là USER) để nhật ký không hiện mã trần.
+        // Hội thoại cố ý không được tra ra người: danh tính chỉ lộ qua viewIdentity.
+        const targetUsers = await this.prisma.user.findMany({
+            where: { id: { in: rows.filter((row) => row.targetType === 'USER').map((row) => row.targetId) } },
+            select: authorSelect,
+        });
+        const targetUserById = new Map(targetUsers.map((user) => [user.id, user]));
+
+        return {
+            data: rows.map((row) => ({
+                ...row,
+                targetUser: row.targetType === 'USER' ? targetUserById.get(row.targetId) ?? null : null,
+            })),
+            meta: pageMeta(page, limit, total),
+        };
     }
 
     // Hàng đợi: mỗi mục là một đối tượng bị báo cáo, gộp mọi báo cáo về nó. Đang mở: lý do nặng nhất

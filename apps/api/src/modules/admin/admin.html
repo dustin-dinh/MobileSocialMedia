@@ -3,373 +3,1358 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quản trị · Mobile Social</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src * data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Quản trị · Clover</title>
 <style>
-  :root { --canvas:#F3E8EC; --surface:#FFF9FB; --border:#E6D3DB; --text:#3A2530; --muted:#8A6F7B; --primary:#CC2F6E; --danger:#C0392B; --ok:#2E7D5B; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background:var(--canvas); color:var(--text); }
-  header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 20px; background:var(--surface); border-bottom:1px solid var(--border); }
-  header h1 { font-size:18px; margin:0; }
-  main { max-width:1100px; margin:0 auto; padding:20px 16px 60px; }
-  button, input, select { font:inherit; }
-  button { cursor:pointer; border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:10px; padding:7px 12px; }
-  button:hover { border-color:var(--muted); }
-  button.primary { background:var(--primary); border-color:var(--primary); color:#fff; }
-  button.danger { color:var(--danger); border-color:#E8C4BF; }
-  button:disabled { opacity:.5; cursor:default; }
-  input, select { border:1px solid var(--border); border-radius:10px; padding:8px 10px; background:#fff; color:var(--text); }
-  .card { background:var(--surface); border:1px solid var(--border); border-radius:12px; }
-  #login { max-width:360px; margin:12vh auto 0; padding:24px; }
-  #login h2 { margin:0 0 4px; font-size:20px; }
-  #login p { margin:0 0 16px; color:var(--muted); }
-  #login label { display:block; margin:12px 0 4px; font-weight:600; font-size:13px; }
-  #login input { width:100%; }
-  #login button { width:100%; margin-top:18px; padding:10px; }
-  .error { color:var(--danger); min-height:22px; margin-top:10px; }
-  .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:12px; margin-bottom:20px; }
-  .stat { padding:14px 16px; }
-  .stat b { display:block; font-size:24px; }
-  .stat span { color:var(--muted); font-size:13px; }
-  .tabs { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; align-items:center; }
-  .tabs button.active { background:var(--text); color:#fff; border-color:var(--text); }
-  .tabs .spacer { flex:1; }
-  .row { display:grid; grid-template-columns:1fr auto; gap:14px; padding:14px 16px; border-bottom:1px solid var(--border); }
-  .row:last-child { border-bottom:0; }
-  .meta { color:var(--muted); font-size:13px; }
-  .tag { display:inline-block; padding:1px 8px; border-radius:999px; background:#F1DDE5; font-size:12px; font-weight:600; margin-right:6px; }
-  .tag.banned, .tag.sev1 { background:#F7D9D4; color:var(--danger); }
-  .tag.sev2 { background:#FBEBD0; color:#8A5A00; }
-  .reveal { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
-  .reveal input { flex:1; min-width:200px; }
-  .quote { margin:8px 0 0; padding:8px 12px; background:#fff; border:1px solid var(--border); border-radius:10px; white-space:pre-wrap; word-break:break-word; }
-  .quote img { display:block; max-width:220px; max-height:220px; border-radius:8px; margin-top:8px; }
-  /* Ảnh nhạy cảm trong bản chụp tin nhắn: mờ cho tới khi người duyệt bấm vào (bảo vệ người duyệt). */
-  .quote img.blurred { filter:blur(24px); cursor:pointer; }
-  .chat { margin-top:8px; display:flex; flex-direction:column; gap:6px; max-height:360px; overflow:auto; }
-  .bubble { padding:6px 10px; border-radius:10px; background:#F7EEF2; }
-  .bubble.reported { background:#FBE3E0; }
-  .warn { margin-bottom:16px; padding:10px 14px; border-radius:10px; background:#FBE3E0; color:var(--danger); font-weight:600; }
-  .actions { display:flex; flex-direction:column; gap:6px; min-width:150px; }
-  .empty { padding:36px 16px; text-align:center; color:var(--muted); }
-  .pager { display:flex; gap:10px; align-items:center; justify-content:center; margin-top:14px; color:var(--muted); }
+  :root {
+    --bg:#F4F5F7; --surface:#FFFFFF; --surface-2:#F8F9FB; --line:#E2E5EA; --line-strong:#C9CED6;
+    --text:#1A1D24; --muted:#515968; --faint:#667085;
+    --brand:#E0245E; --brand-hover:#C81E52; --brand-soft:#FDE8EF;
+    --link:#4F46E5; --link-soft:#EEF0FF; --info:#3730A3;
+    --crit:#9F1239; --crit-soft:#FFF1F3; --crit-line:#F4B6C4;
+    --high:#B42318; --high-soft:#FEE4E2;
+    --mid:#92400E; --mid-soft:#FEF3C7;
+    --low:#475467; --low-soft:#EEF0F3;
+    --ok:#067647; --ok-soft:#DCFAE6;
+    --radius:10px;
+    --shadow:0 1px 2px rgba(16,24,40,.06), 0 1px 3px rgba(16,24,40,.06);
+    --font:-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html { -webkit-text-size-adjust:100%; }
+  body { margin:0; font:14px/1.5 var(--font); color:var(--text); background:var(--bg); }
+  h1, h2, h3, p { margin:0; }
+  button, input, select, textarea { font:inherit; color:inherit; }
+  a { color:var(--link); text-decoration:none; }
+  a:hover { text-decoration:underline; }
   [hidden] { display:none !important; }
-  @media (max-width:640px) { .row { grid-template-columns:1fr; } .actions { flex-direction:row; flex-wrap:wrap; } }
+  :focus-visible { outline:2px solid var(--link); outline-offset:2px; border-radius:6px; }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+  .skip { position:absolute; left:8px; top:-48px; z-index:100; background:var(--text); color:#fff; padding:8px 12px; border-radius:8px; }
+  .skip:focus { top:8px; }
+  .num { font-variant-numeric:tabular-nums; }
+  .mono { font-family:ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; font-size:12px; }
+  .muted { color:var(--muted); }
+  .faint { color:var(--faint); }
+  .wrap { overflow-wrap:anywhere; }
+  svg.i { width:16px; height:16px; flex:none; stroke:currentColor; fill:none; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; }
+
+  /* Nút */
+  .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:36px; padding:6px 14px; border:1px solid var(--line-strong); background:var(--surface); border-radius:8px; font-weight:600; cursor:pointer; white-space:nowrap; text-decoration:none; color:var(--text); }
+  .btn:hover { background:var(--surface-2); border-color:var(--faint); text-decoration:none; }
+  .btn:disabled, .btn[aria-disabled="true"] { opacity:.5; cursor:default; }
+  .btn.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  .btn.primary:hover { background:var(--brand-hover); border-color:var(--brand-hover); }
+  .btn.danger { background:var(--high); border-color:var(--high); color:#fff; }
+  .btn.danger:hover { background:#912018; border-color:#912018; }
+  .btn.warn-ghost { color:var(--high); border-color:#F0B4AE; }
+  .btn.warn-ghost:hover { background:var(--high-soft); border-color:var(--high); }
+  .btn.sm { min-height:30px; padding:3px 10px; font-size:13px; }
+  .btn.ghost { border-color:transparent; background:transparent; }
+  .btn.ghost:hover { background:var(--low-soft); }
+  .btn .spin { width:14px; height:14px; border:2px solid currentColor; border-right-color:transparent; border-radius:50%; animation:spin .7s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+
+  /* Nhãn */
+  .chip { display:inline-flex; align-items:center; gap:4px; padding:1px 8px; border-radius:999px; font-size:12px; font-weight:600; line-height:20px; background:var(--low-soft); color:var(--low); white-space:nowrap; }
+  .chip svg.i { width:13px; height:13px; }
+  .chip.child { background:var(--crit); color:#fff; }
+  .chip.high { background:var(--high-soft); color:var(--high); }
+  .chip.mid { background:var(--mid-soft); color:var(--mid); }
+  .chip.ok { background:var(--ok-soft); color:var(--ok); }
+  .chip.info { background:var(--link-soft); color:var(--info); }
+  .chip.plain { background:transparent; border:1px solid var(--line); color:var(--muted); font-weight:500; }
+
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow); }
+  .av { position:relative; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; font-weight:700; overflow:hidden; flex:none; background:var(--low-soft); color:var(--low); }
+  .av img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  .person { display:flex; align-items:center; gap:10px; min-width:0; }
+  .person > div { min-width:0; }
+  .person b { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .person span.sub { display:block; color:var(--muted); font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  /* Đăng nhập */
+  #login { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .login-card { width:100%; max-width:400px; padding:32px; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:16px; }
+  .brand-mark { width:36px; height:36px; border-radius:10px; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; flex:none; }
+  .brand-mark svg.i { width:20px; height:20px; }
+  .login-card h1 { font-size:22px; margin:22px 0 4px; letter-spacing:-.01em; }
+  .login-card p.lead { color:var(--muted); margin-bottom:18px; }
+  .field { margin-top:14px; }
+  .field label { display:block; font-weight:600; font-size:13px; margin-bottom:4px; }
+  .input, .select, .textarea { width:100%; min-height:40px; border:1px solid var(--line-strong); border-radius:8px; padding:8px 12px; background:#fff; }
+  .input:hover, .select:hover, .textarea:hover { border-color:var(--faint); }
+  .textarea { resize:vertical; min-height:76px; }
+  .inputwrap { position:relative; }
+  .inputwrap .input { padding-right:44px; }
+  .inputwrap button { position:absolute; right:4px; top:4px; width:32px; height:32px; border:0; background:transparent; border-radius:6px; cursor:pointer; color:var(--muted); display:flex; align-items:center; justify-content:center; }
+  .inputwrap button:hover { background:var(--low-soft); }
+  .code-input { text-align:center; font-size:26px; letter-spacing:.5em; padding-left:.5em; font-variant-numeric:tabular-nums; }
+  .login-card .btn.primary { width:100%; margin-top:18px; min-height:42px; }
+  .notice { display:flex; gap:8px; align-items:flex-start; padding:10px 12px; border-radius:8px; margin-top:14px; font-size:13px; background:var(--link-soft); color:var(--info); }
+  .notice.err { background:var(--high-soft); color:var(--high); }
+  .notice svg.i { margin-top:3px; }
+  .linkbtn { background:none; border:0; padding:2px 0; color:var(--link); cursor:pointer; font-weight:600; }
+  .linkbtn:hover { text-decoration:underline; }
+  .linkbtn:disabled { color:var(--faint); cursor:default; text-decoration:none; }
+  .row-between { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:14px; }
+
+  /* Khung ứng dụng */
+  .shell { display:grid; grid-template-columns:216px minmax(0,1fr); min-height:100vh; }
+  .side { position:sticky; top:0; height:100vh; display:flex; flex-direction:column; background:var(--surface); border-right:1px solid var(--line); padding:16px 12px; gap:4px; }
+  .side .brand { padding:4px 8px 16px; }
+  .nav { display:flex; flex-direction:column; gap:2px; }
+  .nav a { display:flex; align-items:center; gap:10px; min-height:40px; padding:0 10px; border-radius:8px; color:var(--muted); font-weight:600; text-decoration:none; }
+  .nav a:hover { background:var(--low-soft); color:var(--text); }
+  .nav a[aria-current="page"] { background:#E9ECF1; color:var(--text); box-shadow:inset 3px 0 0 var(--text); }
+  .nav a svg.i { width:18px; height:18px; }
+  .nav .badge { margin-left:auto; min-width:22px; padding:0 7px; border-radius:999px; background:var(--high); color:#fff; font-size:12px; font-weight:700; line-height:20px; text-align:center; font-variant-numeric:tabular-nums; }
+  .nav .badge.child { background:var(--crit); }
+  .side .grow { flex:1; }
+  .me { border-top:1px solid var(--line); padding-top:12px; display:flex; flex-direction:column; gap:8px; }
+  .me .person b { font-size:13px; }
+  .me .btn { justify-content:flex-start; }
+  .main { min-width:0; display:flex; flex-direction:column; }
+  .page { padding:24px 28px 40px; flex:1; min-width:0; outline:0; }
+  .shell.fixed .main { height:100vh; overflow:hidden; }
+  .page.fill { display:flex; flex-direction:column; min-height:0; overflow:hidden; padding-bottom:20px; }
+  .page-head { display:flex; align-items:flex-end; justify-content:space-between; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
+  .page-head h1 { font-size:22px; letter-spacing:-.01em; outline:0; }
+  .page-head p { color:var(--muted); margin-top:2px; }
+  .head-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .global-alert { padding:10px 28px; background:var(--high-soft); color:var(--high); font-weight:600; border-bottom:1px solid #F0B4AE; display:flex; gap:8px; align-items:flex-start; }
+  .global-alert svg.i { margin-top:3px; }
+
+  /* Tổng quan */
+  .grid-2 { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,1fr); gap:16px; align-items:start; }
+  .panel { padding:18px 20px; }
+  .panel h2 { font-size:15px; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+  .hero { display:flex; gap:20px; align-items:center; flex-wrap:wrap; }
+  .hero .big { font-size:44px; font-weight:700; line-height:1; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .hero .cta { margin-left:auto; }
+  .alerts { display:flex; flex-direction:column; gap:8px; margin-top:16px; }
+  .alert-row { display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:8px; background:var(--surface-2); border:1px solid var(--line); }
+  .alert-row.crit { background:var(--crit-soft); border-color:var(--crit-line); color:var(--crit); font-weight:600; }
+  .alert-row .grow { flex:1; }
+  .bars { display:flex; flex-direction:column; gap:4px; margin-top:6px; }
+  .bar { display:grid; grid-template-columns:140px minmax(0,1fr) 36px; gap:10px; align-items:center; padding:5px 6px; border-radius:8px; color:var(--text); text-decoration:none; }
+  .bar:hover { background:var(--surface-2); text-decoration:none; }
+  .bar .track { height:8px; background:var(--low-soft); border-radius:99px; overflow:hidden; }
+  .bar .fill { height:100%; border-radius:99px; background:var(--low); min-width:0; }
+  .bar.child .fill { background:var(--crit); } .bar.high .fill { background:var(--high); } .bar.mid .fill { background:#B45309; }
+  .bar .n { text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
+  .bar.zero { color:var(--faint); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; margin-top:16px; }
+  .tile { padding:14px 16px; display:block; color:var(--text); text-decoration:none; }
+  a.tile:hover { border-color:var(--line-strong); text-decoration:none; }
+  .tile .lbl { color:var(--muted); font-size:13px; display:flex; gap:6px; align-items:center; }
+  .tile b { display:block; font-size:26px; line-height:1.2; margin-top:4px; font-variant-numeric:tabular-nums; letter-spacing:-.01em; }
+  .tile .sub { color:var(--muted); font-size:12px; }
+  .feed { list-style:none; margin:0; padding:0; }
+  .feed li { padding:10px 0; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:2px; }
+  .feed li:first-child { border-top:0; padding-top:0; }
+  .feed .t { color:var(--muted); font-size:12px; }
+
+  /* Báo cáo */
+  .tabs { display:inline-flex; background:var(--low-soft); padding:3px; border-radius:10px; gap:2px; }
+  .tabs a { padding:5px 14px; border-radius:8px; color:var(--muted); font-weight:600; text-decoration:none; display:flex; align-items:center; gap:6px; }
+  .tabs a:hover { color:var(--text); text-decoration:none; }
+  .tabs a[aria-current="true"] { background:var(--surface); color:var(--text); box-shadow:var(--shadow); }
+  .filters { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+  .filters .select { width:auto; min-height:34px; padding:4px 10px; }
+  .split { flex:1; min-height:0; display:grid; grid-template-columns:minmax(300px,380px) minmax(0,1fr); gap:16px; }
+  .listcol, .detailcol { min-height:0; overflow:auto; }
+  .listcol { padding:0; }
+  .qgroup { position:sticky; top:0; z-index:1; background:var(--surface-2); padding:6px 14px; font-size:12px; font-weight:700; color:var(--muted); border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }
+  .qgroup.child { background:var(--crit-soft); color:var(--crit); }
+  ul.q { list-style:none; margin:0; padding:0; }
+  .qitem { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid var(--line); border-left:4px solid var(--line-strong); background:var(--surface); padding:12px 14px; cursor:pointer; }
+  .qitem:hover { background:var(--surface-2); }
+  .qitem[aria-current="true"] { background:var(--link-soft); }
+  .qitem.child { border-left-color:var(--crit); }
+  .qitem.high { border-left-color:var(--high); }
+  .qitem.mid { border-left-color:#D97706; }
+  .qitem:focus-visible { outline-offset:-2px; }
+  .qline { display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+  .qsnip { margin-top:4px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; }
+  .qmeta { margin-top:4px; color:var(--muted); font-size:12px; display:flex; gap:10px; flex-wrap:wrap; }
+  .qmeta span { display:inline-flex; align-items:center; gap:4px; }
+  .qitem.leaving { opacity:0; transform:translateX(-12px); transition:opacity .2s, transform .2s; }
+  .detail { display:flex; flex-direction:column; min-height:100%; }
+  .detail-body { padding:20px 22px; flex:1; display:flex; flex-direction:column; gap:20px; }
+  .dhead h2 { font-size:18px; letter-spacing:-.01em; outline:0; margin-top:6px; }
+  .dhead .chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .back { display:none; margin-bottom:8px; }
+  .sec h3 { font-size:12px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; margin-bottom:8px; }
+  .content-box { border:1px solid var(--line); border-radius:var(--radius); padding:14px 16px; background:var(--surface-2); }
+  .content-box .text { white-space:pre-wrap; overflow-wrap:anywhere; font-size:15px; margin-top:10px; }
+  .media { position:relative; display:inline-block; margin-top:10px; max-width:100%; border-radius:8px; overflow:hidden; background:var(--low-soft); }
+  .media img { display:block; max-width:100%; max-height:320px; }
+  .media.blurred { min-width:min(280px,100%); min-height:150px; }
+  .media.blurred img { filter:blur(28px); }
+  .media .cover { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; padding:12px; }
+  .media .cover button { text-align:center; background:rgba(26,29,36,.88); color:#fff; border:0; border-radius:8px; padding:8px 14px; font-weight:600; cursor:pointer; display:inline-flex; gap:6px; align-items:center; }
+  .media .broken { padding:20px; color:var(--muted); }
+  .banner { display:flex; gap:10px; padding:12px 14px; border-radius:var(--radius); background:var(--crit-soft); border:1px solid var(--crit-line); color:var(--crit); }
+  .banner svg.i { margin-top:3px; width:18px; height:18px; }
+  .banner b { display:block; }
+  .banner.info { background:var(--link-soft); border-color:#C7CCFA; color:var(--info); }
+  .banner.done { background:var(--ok-soft); border-color:#A9E3C0; color:var(--ok); }
+  .reporter { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+  .reporter:first-of-type { border-top:0; }
+  .reporter .why { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .reporter .note { margin-top:4px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .lock { text-align:left; }
+  .lock ul { margin:8px 0 12px 18px; padding:0; color:var(--muted); }
+  .lock .textarea { background:#fff; }
+  .counter { font-size:12px; color:var(--faint); text-align:right; margin-top:2px; }
+  .fielderr { color:var(--high); font-size:13px; min-height:0; margin-top:6px; }
+  .chat { display:flex; flex-direction:column; gap:8px; margin-top:12px; max-height:380px; overflow:auto; padding-right:4px; }
+  .bubble { max-width:82%; padding:8px 12px; border-radius:12px; background:#fff; border:1px solid var(--line); align-self:flex-start; }
+  .bubble.rep { align-self:flex-end; background:var(--high-soft); border-color:#F0B4AE; }
+  .bubble .who { font-size:12px; color:var(--muted); margin-bottom:2px; }
+  .bubble .text { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .actionbar { position:sticky; bottom:0; background:var(--surface); border-top:1px solid var(--line); padding:12px 22px; display:flex; gap:8px; flex-wrap:wrap; align-items:center; border-radius:0 0 var(--radius) var(--radius); }
+  .actionbar .spacer { flex:1; }
+  .hint { font-size:12px; color:var(--muted); }
+
+  /* Bảng */
+  .tblwrap { overflow-x:auto; }
+  table.tbl { width:100%; border-collapse:collapse; }
+  .tbl th { text-align:left; font-size:12px; font-weight:700; color:var(--muted); padding:10px 14px; border-bottom:1px solid var(--line); background:var(--surface-2); white-space:nowrap; }
+  .tbl td { padding:12px 14px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .tbl tr:last-child td { border-bottom:0; }
+  .tbl tr.dim td { opacity:.65; }
+  .tbl tr.sens td { background:#FFFBEB; }
+  .tbl tr.dayrow td { background:var(--surface-2); font-weight:700; font-size:12px; color:var(--muted); padding:6px 14px; }
+  .chips { display:flex; gap:6px; flex-wrap:wrap; }
+  .rowact { display:flex; gap:6px; flex-wrap:wrap; }
+  .toolbar { display:flex; gap:12px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  .searchbox { position:relative; flex:1; min-width:240px; max-width:460px; }
+  .searchbox svg.i { position:absolute; left:12px; top:12px; color:var(--faint); }
+  .searchbox .input { padding-left:36px; }
+  .pager { display:flex; align-items:center; justify-content:center; gap:12px; padding:14px; color:var(--muted); border-top:1px solid var(--line); }
+
+  /* Trạng thái */
+  .skel { background:linear-gradient(90deg,#E9ECF0 25%,#F4F5F7 50%,#E9ECF0 75%); background-size:200% 100%; animation:shimmer 1.3s infinite; border-radius:6px; }
+  @keyframes shimmer { to { background-position:-200% 0; } }
+  .skel-row { display:flex; gap:12px; padding:14px; border-bottom:1px solid var(--line); align-items:center; }
+  .state { padding:48px 24px; text-align:center; color:var(--muted); display:flex; flex-direction:column; align-items:center; gap:8px; }
+  .state svg.i { width:32px; height:32px; color:var(--faint); stroke-width:1.5; }
+  .state b { color:var(--text); font-size:15px; }
+  .state.err svg.i { color:var(--high); }
+
+  /* Hộp thoại và thông báo */
+  dialog.dlg { border:0; border-radius:14px; padding:0; width:calc(100% - 32px); max-width:500px; box-shadow:0 20px 50px rgba(16,24,40,.28); color:var(--text); }
+  dialog.dlg::backdrop { background:rgba(16,24,40,.5); }
+  .dlg-body { padding:22px 24px 8px; }
+  .dlg-body h2 { font-size:18px; margin-bottom:8px; }
+  .dlg-body ul { margin:10px 0 0 18px; padding:0; color:var(--muted); }
+  .dlg-body ul li { margin-top:4px; }
+  .dlg-extra { margin-top:14px; display:flex; gap:8px; align-items:flex-start; padding:10px 12px; background:var(--surface-2); border:1px solid var(--line); border-radius:8px; }
+  .dlg-extra input { margin-top:3px; width:16px; height:16px; }
+  .dlg-foot { padding:16px 24px 20px; display:flex; justify-content:flex-end; gap:8px; }
+  #toasts { position:fixed; left:50%; top:16px; transform:translateX(-50%); z-index:200; display:flex; flex-direction:column; gap:8px; align-items:center; width:max-content; max-width:min(520px, calc(100vw - 32px)); }
+  .toast { display:flex; align-items:center; gap:10px; background:var(--text); color:#fff; padding:10px 14px; border-radius:10px; box-shadow:0 8px 24px rgba(16,24,40,.3); animation:rise .18s ease-out; }
+  .toast.err { background:#912018; }
+  .toast .linkbtn { color:#C7D2FE; white-space:nowrap; }
+  @keyframes rise { from { opacity:0; transform:translateY(8px); } }
+
+  .tbl .person .sub { white-space:normal; overflow-wrap:anywhere; }
+  .actionbar .btn { padding:6px 11px; }
+  @media (max-width:1100px) { .grid-2 { grid-template-columns:1fr; } }
+  /* Bảng người dùng xếp thành thẻ; bảng nhật ký bỏ ảnh và @tên để vừa chiều ngang. */
+  @media (max-width:1100px) {
+    .tbl.stack thead { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+    .tbl.stack, .tbl.stack tbody, .tbl.stack tr, .tbl.stack td { display:block; }
+    .tbl.stack tr { padding:12px 14px; border-bottom:1px solid var(--line); }
+    .tbl.stack td { padding:4px 0; border:0; }
+  }
+  @media (max-width:980px) {
+    .tbl.compact th, .tbl.compact td { padding:10px 8px; }
+    .tbl.compact .av, .tbl.compact .person .sub { display:none; }
+    .tbl.compact td:last-child { min-width:140px; }
+  }
+  @media (max-width:900px) {
+    .shell { grid-template-columns:64px minmax(0,1fr); }
+    .side { padding:12px 8px; align-items:center; }
+    .side .brand span.t, .nav a span.t, .me .person div, .me .btn span.t { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+    .nav a { justify-content:center; padding:0; width:44px; position:relative; }
+    .nav .badge { position:absolute; top:2px; right:-2px; min-width:18px; padding:0 5px; line-height:18px; font-size:11px; margin:0; }
+    .me .btn { justify-content:center; padding:6px; }
+    .page { padding:20px 16px 32px; }
+    .global-alert { padding:10px 16px; }
+    .split { grid-template-columns:1fr; }
+    .split[data-sel="1"] .listcol { display:none; }
+    .split[data-sel="0"] .detailcol { display:none; }
+    .back { display:inline-flex; }
+    .bar { grid-template-columns:110px minmax(0,1fr) 32px; }
+  }
+  @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
-<section id="login" class="card">
-  <h2>Trang quản trị</h2>
-  <p>Đăng nhập bằng tài khoản quản trị viên.</p>
-  <form id="loginForm">
-    <label for="email">Email</label>
-    <input id="email" type="email" autocomplete="username" required>
-    <label for="password">Mật khẩu</label>
-    <input id="password" type="password" autocomplete="current-password" required>
-    <button class="primary" type="submit">Đăng nhập</button>
-    <div class="error" id="loginError" role="alert"></div>
-  </form>
+<a class="skip" href="#" id="skip">Bỏ qua điều hướng</a>
+
+<section id="login" hidden>
+  <div class="card login-card">
+    <div class="brand"><span class="brand-mark" data-icon="shield"></span><span>Clover</span></div>
+    <form id="credsForm" novalidate>
+      <h1>Trang quản trị</h1>
+      <p class="lead">Đăng nhập bằng tài khoản quản trị viên để duyệt báo cáo và quản lý người dùng.</p>
+      <div class="field"><label for="email">Email</label><input class="input" id="email" type="email" autocomplete="username" inputmode="email" required></div>
+      <div class="field"><label for="password">Mật khẩu</label>
+        <div class="inputwrap"><input class="input" id="password" type="password" autocomplete="current-password" required>
+          <button type="button" id="togglePw" aria-label="Hiện mật khẩu" aria-pressed="false"></button></div></div>
+      <button class="btn primary" id="credsBtn" type="submit">Đăng nhập</button>
+    </form>
+    <form id="codeForm" hidden novalidate>
+      <h1>Nhập mã xác minh</h1>
+      <p class="lead" id="codeLead"></p>
+      <div class="field"><label for="code">Mã gồm 6 chữ số</label><input class="input code-input" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" aria-describedby="loginMsg"></div>
+      <button class="btn primary" id="codeBtn" type="submit">Xác minh và đăng nhập</button>
+      <div class="row-between"><button type="button" class="linkbtn" id="backToCreds">Quay lại</button><button type="button" class="linkbtn" id="resend">Gửi lại mã</button></div>
+    </form>
+    <div id="loginMsg" aria-live="polite"></div>
+  </div>
 </section>
 
-<div id="app" hidden>
-  <header>
-    <h1>Quản trị · Mobile Social</h1>
-    <div><span class="meta" id="who"></span> <button id="logout">Đăng xuất</button></div>
-  </header>
-  <main>
-    <div class="stats" id="stats"></div>
-    <div class="tabs">
-      <button data-tab="reports" class="active">Báo cáo</button>
-      <button data-tab="closed">Đã xử lý</button>
-      <button data-tab="users">Người dùng</button>
-      <button data-tab="audit">Nhật ký</button>
-      <span class="spacer"></span>
-      <input id="userSearch" type="search" placeholder="Tìm tên, @tên, email" hidden>
+<div id="app" class="shell" hidden>
+  <aside class="side">
+    <div class="brand"><span class="brand-mark" data-icon="shield"></span><span class="t">Clover</span></div>
+    <nav class="nav" aria-label="Điều hướng chính">
+      <a href="#/" data-nav="overview"><span data-icon="grid"></span><span class="t">Tổng quan</span></a>
+      <a href="#/reports" data-nav="reports"><span data-icon="flag"></span><span class="t">Báo cáo</span><span class="badge" id="navBadge" hidden></span></a>
+      <a href="#/users" data-nav="users"><span data-icon="users"></span><span class="t">Người dùng</span></a>
+      <a href="#/audit" data-nav="audit"><span data-icon="clock"></span><span class="t">Nhật ký</span></a>
+    </nav>
+    <div class="grow"></div>
+    <div class="me">
+      <div class="person"><span id="meAv"></span><div><b id="meName"></b><span class="sub">Quản trị viên</span></div></div>
+      <button class="btn sm" id="logout" type="button" title="Đăng xuất khỏi trang quản trị trên trình duyệt này"><span data-icon="logout"></span><span class="t">Đăng xuất</span></button>
     </div>
-    <div class="card" id="list"></div>
-    <div class="pager" id="pager"></div>
-    <div class="error" id="appError" role="alert"></div>
-  </main>
+  </aside>
+  <div class="main">
+    <div id="globalAlert" class="global-alert" role="alert" hidden></div>
+    <main id="main" class="page" tabindex="-1"></main>
+  </div>
 </div>
+<div id="toasts" role="status" aria-live="polite"></div>
 
 <script>
 (function () {
-  var API = location.pathname.replace(/\/admin\/?$/, '');
-  var token = sessionStorage.getItem('adminToken');
-  var state = { tab: 'reports', page: 1, q: '' };
-  var $ = function (id) { return document.getElementById(id); };
-  var REASONS = { CHILD_SAFETY: 'An toàn trẻ em', SPAM: 'Spam', HARASSMENT: 'Quấy rối', SENSITIVE: 'Nội dung nhạy cảm', MISINFORMATION: 'Thông tin sai', SCAM: 'Lừa đảo', OTHER: 'Khác' };
-  var TYPES = { POST: 'Bài viết', COMMENT: 'Bình luận', USER: 'Người dùng', CONVERSATION: 'Tin nhắn' };
-  // severity 1 (nặng nhất) .. 7, theo lý do nặng nhất của nhóm báo cáo:
-  // an toàn trẻ em, lừa đảo, quấy rối là nghiêm trọng; nhạy cảm, tin sai là trung bình.
-  function severityTag(severity) {
-    return severity <= 3 ? el('span', { class: 'tag sev1', text: 'Nghiêm trọng' })
-      : severity <= 5 ? el('span', { class: 'tag sev2', text: 'Trung bình' })
-      : el('span', { class: 'tag', text: 'Thấp' });
-  }
-  var ACTIONS = {
-    VIEW_IDENTITY: 'Xem tin nhắn và danh tính', REPORT_DISMISS: 'Bỏ qua báo cáo', REPORT_REMOVE_CONTENT: 'Gỡ nội dung',
-    REPORT_BAN_USER: 'Khoá tài khoản (từ báo cáo)', BAN: 'Khoá tài khoản', UNBAN: 'Mở khoá tài khoản', AGE_UNLOCK: 'Mở khoá tuổi',
-    ANONYMOUS_RESTORE: 'Trả quyền ẩn danh', ANONYMOUS_SUSPEND: 'Tước quyền ẩn danh', COMMENT_RESTORE: 'Khôi phục bình luận'
-  };
+  'use strict';
 
-  // Nội dung do người dùng viết: luôn đưa vào trang dưới dạng văn bản, không bao giờ dưới dạng HTML.
-  function el(tag, attrs, children) {
-    var node = document.createElement(tag);
-    Object.keys(attrs || {}).forEach(function (key) {
-      if (key === 'text') node.textContent = attrs[key];
-      else if (key === 'onclick') node.addEventListener('click', attrs[key]);
-      else node.setAttribute(key, attrs[key]);
-    });
-    (children || []).forEach(function (child) { if (child) node.appendChild(child); });
+  // ---------- Cơ sở: tiện ích DOM, biểu tượng, định dạng ----------
+  // Mọi dữ liệu hiển thị (nhất là nội dung bị báo cáo, vốn có thể độc hại) chỉ đi vào trang qua textContent / createTextNode.
+  const API = location.pathname.replace(/\/admin\/?$/, '');
+  const $ = (id) => document.getElementById(id);
+
+  function add(node, kids) {
+    for (const k of kids.flat(Infinity)) {
+      if (k == null || k === false) continue;
+      node.append(k instanceof Node ? k : document.createTextNode(String(k)));
+    }
     return node;
   }
-
-  function api(method, path, body) {
-    return fetch(API + path, {
-      method: method,
-      headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
-      body: body ? JSON.stringify(body) : undefined
-    }).then(function (res) {
-      return res.text().then(function (text) {
-        var data = text ? JSON.parse(text) : null;
-        if (res.status === 401 && token) { signOut(); }
-        if (!res.ok) throw new Error((data && (Array.isArray(data.message) ? data.message.join(', ') : data.message)) || ('Lỗi ' + res.status));
-        return data;
-      });
-    });
-  }
-
-  function name(user) { return user ? (user.displayName || user.username) + ' (@' + user.username + ')' : 'Không rõ'; }
-  function when(value) { return new Date(value).toLocaleString('vi-VN'); }
-
-  function signOut() {
-    token = null;
-    sessionStorage.removeItem('adminToken');
-    $('app').hidden = true;
-    $('login').hidden = false;
-  }
-
-  function showApp(label) {
-    $('login').hidden = true;
-    $('app').hidden = false;
-    $('who').textContent = label || '';
-    refresh();
-  }
-
-  $('loginForm').addEventListener('submit', function (event) {
-    event.preventDefault();
-    $('loginError').textContent = '';
-    api('POST', '/auth/login', { email: $('email').value.trim(), password: $('password').value })
-      .then(function (res) {
-        if (res.data.user.role !== 'ADMIN') throw new Error('Tài khoản này không có quyền quản trị.');
-        token = res.data.accessToken;
-        sessionStorage.setItem('adminToken', token);
-        $('password').value = '';
-        showApp(res.data.user.email);
-      })
-      .catch(function (error) { $('loginError').textContent = error.message; });
-  });
-  $('logout').addEventListener('click', signOut);
-
-  Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (button) {
-    button.addEventListener('click', function () {
-      state.tab = button.getAttribute('data-tab');
-      state.page = 1;
-      Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (other) {
-        other.classList.toggle('active', other === button);
-      });
-      $('userSearch').hidden = state.tab !== 'users';
-      refresh();
-    });
-  });
-  var searchTimer;
-  $('userSearch').addEventListener('input', function () {
-    var value = this.value;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(function () { state.q = value; state.page = 1; refresh(); }, 300);
-  });
-
-  function act(promise) {
-    $('appError').textContent = '';
-    promise.then(refresh).catch(function (error) { $('appError').textContent = error.message; });
-  }
-
-  function renderStats(stats) {
-    var items = [
-      [stats.openReports, 'Báo cáo đang mở'], [stats.users, 'Người dùng'], [stats.newUsers, 'Người dùng mới (7 ngày)'],
-      [stats.posts, 'Bài viết'], [stats.newPosts, 'Bài viết mới (7 ngày)'], [stats.activeStories, 'Tin đang hiển thị'],
-      [stats.newMessages, 'Tin nhắn (7 ngày)'], [stats.bannedUsers, 'Tài khoản bị khoá']
-    ];
-    var cards = items.map(function (item) {
-      return el('div', { class: 'card stat' }, [el('b', { text: String(item[0]) }), el('span', { text: item[1] })]);
-    });
-    if (stats.imageModeration === 'unavailable') {
-      cards.unshift(el('div', { class: 'warn', style: 'grid-column:1/-1', text: 'Bộ nhận diện ảnh không chạy: ảnh trong tin nhắn đang KHÔNG được làm mờ. Chạy "node scripts/download-moderation-model.cjs" trong apps/api rồi khởi động lại API.' }));
+  function h(tag, props, ...kids) {
+    const n = document.createElement(tag);
+    for (const key in props || {}) {
+      const v = props[key];
+      if (v == null || v === false) continue;
+      if (key === 'class') n.className = v;
+      else if (key === 'text') n.textContent = v;
+      else if (key.startsWith('on')) n.addEventListener(key.slice(2), v);
+      else if (v === true) n.setAttribute(key, '');
+      else n.setAttribute(key, v);
     }
-    $('stats').replaceChildren.apply($('stats'), cards);
+    return add(n, kids);
   }
 
-  // Bản chụp hội thoại lúc báo cáo. Hiện danh tính thật của người bị báo cáo, kể cả khi họ ẩn danh.
-  function conversationQuote(target, author) {
-    var quote = el('div', { class: 'quote' }, [
-      el('div', { class: 'meta', text: 'Người bị báo cáo: ' + name(author) + (target.anonymous ? ' — đã nhắn ẨN DANH' : '') }),
-      author && author.anonymousSuspendedAt ? el('div', { class: 'meta', text: 'Đang bị tước quyền gửi ẩn danh.' }) : null
-    ]);
-    var chat = el('div', { class: 'chat' });
-    (target.messages || []).forEach(function (message) {
-      var fromReported = message.senderId === target.reportedUserId;
-      var bubble = el('div', { class: 'bubble' + (fromReported ? ' reported' : '') }, [
-        el('div', { class: 'meta', text: (fromReported ? 'Người bị báo cáo' : 'Người báo cáo') + ' · ' + when(message.createdAt) }),
-        message.content ? el('div', { text: message.content }) : null
-      ]);
-      if (message.imageUrl) {
-        var image = el('img', { src: message.imageUrl, alt: 'Ảnh trong tin nhắn bị báo cáo', loading: 'lazy', class: message.sensitive ? 'blurred' : '' });
-        image.addEventListener('click', function () { image.classList.remove('blurred'); });
-        bubble.appendChild(image);
-      }
-      chat.appendChild(bubble);
-    });
-    quote.appendChild(chat);
-    return quote;
+  const ICONS = {
+    shield: [['path', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z']],
+    'shield-alert': [['path', 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'], ['path', 'M12 8v4'], ['path', 'M12 16h.01']],
+    grid: [['rect', 3, 3, 7, 7, 1], ['rect', 14, 3, 7, 7, 1], ['rect', 3, 14, 7, 7, 1], ['rect', 14, 14, 7, 7, 1]],
+    flag: [['path', 'M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z'], ['path', 'M4 22v-7']],
+    users: [['circle', 9, 7, 4], ['path', 'M3 21v-2a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v2'], ['path', 'M16 3.13a4 4 0 0 1 0 7.75'], ['path', 'M21 21v-2a4 4 0 0 0-3-3.85']],
+    user: [['circle', 12, 7, 4], ['path', 'M4 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2']],
+    clock: [['circle', 12, 12, 9], ['path', 'M12 7v5l3 2']],
+    logout: [['path', 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4'], ['path', 'M16 17l5-5-5-5'], ['path', 'M21 12H9']],
+    check: [['path', 'M20 6L9 17l-5-5']],
+    x: [['path', 'M18 6L6 18'], ['path', 'M6 6l12 12']],
+    search: [['circle', 11, 11, 8], ['path', 'M21 21l-4.35-4.35']],
+    eye: [['path', 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7z'], ['circle', 12, 12, 3]],
+    'eye-off': [['path', 'M17.94 17.94A10.07 10.07 0 0 1 12 19c-6 0-10-7-10-7a18.5 18.5 0 0 1 5.06-5.94'], ['path', 'M9.9 4.24A9.1 9.1 0 0 1 12 4c6 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19'], ['path', 'M1 1l22 22']],
+    lock: [['rect', 4, 11, 16, 10, 2], ['path', 'M8 11V7a4 4 0 0 1 8 0v4']],
+    message: [['path', 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z']],
+    file: [['path', 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'], ['path', 'M14 2v6h6'], ['path', 'M8 13h8'], ['path', 'M8 17h8']],
+    comment: [['path', 'M21 11.5a8.4 8.4 0 0 1-9 8.4 8.5 8.5 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 1 1 21 11.5z']],
+    left: [['path', 'M15 18l-6-6 6-6']],
+    right: [['path', 'M9 18l6-6-6-6']],
+    refresh: [['path', 'M21 12a9 9 0 1 1-3-6.7L21 8'], ['path', 'M21 3v5h-5']],
+    alert: [['path', 'M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z'], ['path', 'M12 9v4'], ['path', 'M12 17h.01']],
+    info: [['circle', 12, 12, 10], ['path', 'M12 16v-4'], ['path', 'M12 8h.01']],
+    ban: [['circle', 12, 12, 10], ['path', 'M4.93 4.93l14.14 14.14']],
+    trash: [['path', 'M3 6h18'], ['path', 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2'], ['path', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6']],
+    undo: [['path', 'M3 7v6h6'], ['path', 'M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13']],
+    image: [['rect', 3, 3, 18, 18, 2], ['circle', 8.5, 8.5, 1.5], ['path', 'M21 15l-5-5L5 21']],
+    video: [['rect', 2, 6, 14, 12, 2], ['path', 'M22 8l-6 4 6 4z']],
+    inbox: [['path', 'M22 12h-6l-2 3h-4l-2-3H2'], ['path', 'M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z']],
+    wifi: [['path', 'M5 12.55a11 11 0 0 1 14.08 0'], ['path', 'M1.42 9a16 16 0 0 1 21.16 0'], ['path', 'M8.53 16.11a6 6 0 0 1 6.95 0'], ['path', 'M12 20h.01'], ['path', 'M2 2l20 20']],
+    story: [['circle', 12, 12, 9], ['circle', 12, 12, 4]],
+    post: [['rect', 3, 4, 18, 16, 2], ['path', 'M7 9h10'], ['path', 'M7 13h6']]
+  };
+  function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('class', 'i');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const [kind, ...a] of ICONS[name] || []) {
+      const el = document.createElementNS('http://www.w3.org/2000/svg', kind);
+      if (kind === 'path') el.setAttribute('d', a[0]);
+      else if (kind === 'circle') { el.setAttribute('cx', a[0]); el.setAttribute('cy', a[1]); el.setAttribute('r', a[2]); }
+      else { el.setAttribute('x', a[0]); el.setAttribute('y', a[1]); el.setAttribute('width', a[2]); el.setAttribute('height', a[3]); el.setAttribute('rx', a[4]); }
+      svg.appendChild(el);
+    }
+    return svg;
+  }
+  function fillIcons(root) {
+    root.querySelectorAll('[data-icon]').forEach((n) => { n.replaceChildren(icon(n.getAttribute('data-icon'))); n.removeAttribute('data-icon'); });
   }
 
-  // Xem tin nhắn bị báo cáo và danh tính thật: phải nêu lý do, mỗi lần xem được ghi vào Nhật ký.
-  function revealForm(report) {
-    var box = el('div', { class: 'quote' }, [
-      el('div', { class: 'meta', text: (report.target.anonymous ? 'Hội thoại ẨN DANH. ' : '') + report.target.messageCount + ' tin trong bản chụp. Danh tính và tin nhắn được ẩn cho tới khi bạn nêu lý do xem.' })
-    ]);
-    var reason = el('input', { type: 'text', maxlength: '500', placeholder: 'Lý do xem (bắt buộc, ghi vào nhật ký)', 'aria-label': 'Lý do xem tin nhắn và danh tính' });
-    var error = el('div', { class: 'error', role: 'alert' });
-    var button = el('button', { text: 'Xem tin nhắn và danh tính', onclick: function () {
-      if (reason.value.trim().length < 3) { error.textContent = 'Nhập lý do (ít nhất 3 ký tự).'; return; }
-      button.disabled = true;
-      api('POST', '/admin/reports/' + report.id + '/identity', { reason: reason.value.trim() })
-        .then(function (res) { box.replaceWith(conversationQuote(res.data, res.data.author)); })
-        .catch(function (e) { error.textContent = e.message; button.disabled = false; });
-    } });
-    box.appendChild(el('div', { class: 'reveal' }, [reason, button]));
-    box.appendChild(error);
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmtDay = (v) => { const d = new Date(v); return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`; };
+  const fmtDate = (v) => { const d = new Date(v); return `${fmtDay(v)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+  const num = (n) => Number(n || 0).toLocaleString('vi-VN');
+  function rel(v) {
+    const s = (Date.now() - new Date(v).getTime()) / 1000;
+    if (s < 45) return 'vừa xong';
+    const m = Math.round(s / 60);
+    if (m < 60) return m + ' phút trước';
+    const hr = Math.round(m / 60);
+    if (hr < 24) return hr + ' giờ trước';
+    const d = Math.round(hr / 24);
+    return d < 7 ? d + ' ngày trước' : fmtDay(v);
+  }
+  function timeEl(v) { return h('time', { datetime: new Date(v).toISOString(), title: fmtDate(v), text: rel(v) }); }
+  function dayLabel(v) {
+    const d = new Date(v); const t = new Date();
+    const same = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    if (same(d, t)) return 'Hôm nay';
+    const y = new Date(t); y.setDate(t.getDate() - 1);
+    return same(d, y) ? 'Hôm qua' : fmtDay(v);
+  }
+  const safeUrl = (u) => (typeof u === 'string' && /^https?:\/\//i.test(u) ? u : null);
+  const nameOf = (u) => (u ? u.displayName || u.username : 'Không rõ');
+  const actorOf = (u) => (u ? nameOf(u) : 'Quản trị viên đã xoá tài khoản');
+  const handleOf = (u) => (u && u.username ? '@' + u.username : '');
+  const shortId = (id) => String(id || '').slice(0, 8);
+
+  function avatar(user, size) {
+    size = size || 32;
+    const label = (user && (user.displayName || user.username)) || '?';
+    let hue = 0; for (const c of label) hue = (hue * 31 + c.charCodeAt(0)) % 360;
+    const box = h('span', { class: 'av', 'aria-hidden': 'true', text: label.trim().charAt(0).toUpperCase() });
+    box.style.cssText = `width:${size}px;height:${size}px;font-size:${Math.round(size * 0.42)}px;background:hsl(${hue} 40% 90%);color:hsl(${hue} 45% 28%)`;
+    const src = user && safeUrl(user.avatarUrl);
+    if (src) { const img = h('img', { src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); img.addEventListener('error', () => img.remove()); box.appendChild(img); }
     return box;
   }
+  function person(user, extra) {
+    return h('div', { class: 'person' }, avatar(user, 32), h('div', null, h('b', { text: nameOf(user) }), h('span', { class: 'sub', text: handleOf(user) + (extra || '') })));
+  }
+  const chip = (tone, text, ic) => h('span', { class: 'chip ' + tone }, ic ? icon(ic) : null, text);
 
-  function reportRow(report) {
-    var target = report.target;
-    var conversation = report.targetType === 'CONVERSATION';
-    var author = target && !conversation && (report.targetType === 'USER' ? target : target.author);
-    var info = el('div', {}, [
-      el('div', {}, [
-        report.status === 'OPEN' ? severityTag(report.severity) : null,
-        el('span', { class: 'tag', text: TYPES[report.targetType] || report.targetType }),
-        el('span', { class: 'tag', text: REASONS[report.reason] || report.reason }),
-        el('span', { class: 'tag', text: report.reportCount + ' báo cáo' }),
-        author && author.bannedAt ? el('span', { class: 'tag banned', text: 'Đã khoá' }) : null
-      ])
-    ]);
-    (report.reports || [report]).forEach(function (item) {
-      info.appendChild(el('div', { class: 'meta', text: 'Người báo cáo: ' + name(item.reporter) + ' · ' + (REASONS[item.reason] || item.reason) + ' · ' + when(item.createdAt) }));
-      if (item.note) info.appendChild(el('div', { class: 'meta', text: 'Ghi chú: ' + item.note }));
+  // ---------- Dữ liệu danh mục ----------
+  const REASONS = { CHILD_SAFETY: 'An toàn trẻ em', SCAM: 'Lừa đảo', HARASSMENT: 'Quấy rối', SENSITIVE: 'Nội dung nhạy cảm', MISINFORMATION: 'Thông tin sai', SPAM: 'Spam', OTHER: 'Khác' };
+  const REASON_ORDER = ['CHILD_SAFETY', 'SCAM', 'HARASSMENT', 'SENSITIVE', 'MISINFORMATION', 'SPAM', 'OTHER'];
+  const TYPES = { POST: 'Bài viết', COMMENT: 'Bình luận', USER: 'Người dùng', CONVERSATION: 'Tin nhắn' };
+  const TYPE_ICON = { POST: 'post', COMMENT: 'comment', USER: 'user', CONVERSATION: 'message' };
+  // severity 1 = an toàn trẻ em; 2-3 nghiêm trọng; 4-5 trung bình; còn lại thấp (khớp docs/api-contract.md).
+  const level = (sev) => (sev <= 1 ? 'child' : sev <= 3 ? 'high' : sev <= 5 ? 'mid' : 'low');
+  const LEVEL_LABEL = { child: 'An toàn trẻ em', high: 'Nghiêm trọng', mid: 'Trung bình', low: 'Thấp' };
+  const reasonLevel = (reason) => level(REASON_ORDER.indexOf(reason) + 1 || 7);
+  const AUDIT = {
+    VIEW_IDENTITY: ['Xem tin nhắn và danh tính', 'mid', 'eye'],
+    REPORT_DISMISS: ['Bỏ qua báo cáo', '', 'check'],
+    REPORT_REMOVE_CONTENT: ['Gỡ nội dung', 'high', 'trash'],
+    REPORT_BAN_USER: ['Khoá tài khoản (từ báo cáo)', 'high', 'ban'],
+    BAN: ['Khoá tài khoản', 'high', 'ban'],
+    UNBAN: ['Mở khoá tài khoản', 'ok', 'check'],
+    AGE_UNLOCK: ['Mở khoá tuổi', 'ok', 'check'],
+    ANONYMOUS_RESTORE: ['Trả quyền nhắn ẩn danh', 'ok', 'check'],
+    ANONYMOUS_SUSPEND: ['Tước quyền nhắn ẩn danh', 'high', 'ban'],
+    COMMENT_RESTORE: ['Khôi phục bình luận', 'ok', 'undo']
+  };
+  // Lời nhắn lỗi tiếng Anh của máy chủ, dịch sang tiếng Việt.
+  const MSG = {
+    'Administrators cannot be banned': 'Không thể khoá tài khoản quản trị viên.',
+    'The reported content no longer exists': 'Nội dung bị báo cáo không còn nữa nên không xác định được tài khoản để khoá.',
+    'Only posts and comments can be removed; ban the user instead': 'Chỉ gỡ được bài viết và bình luận. Với người dùng hoặc tin nhắn, hãy khoá tài khoản.',
+    'Removed comment not found': 'Bình luận này không ở trạng thái bị gỡ (có thể đã được khôi phục).',
+    'Report not found': 'Không tìm thấy báo cáo (có thể đã được xử lý).',
+    'User not found': 'Không tìm thấy người dùng.',
+    'Conversation report not found': 'Đây không phải báo cáo tin nhắn.',
+    'Administrator access required': 'Tài khoản này không có quyền quản trị.'
+  };
+
+  // ---------- Mạng ----------
+  let token = sessionStorage.getItem('adminToken');
+  let me = null;
+  try { me = JSON.parse(sessionStorage.getItem('adminMe') || 'null'); } catch (e) { me = null; }
+
+  class ApiError extends Error { constructor(status, code, message) { super(message); this.status = status; this.code = code; } }
+  const isSession = (e) => e instanceof ApiError && e.code === 'SESSION';
+
+  function friendly(status, data) {
+    let m = data && data.message;
+    if (Array.isArray(m)) m = m.join(', ');
+    if (m && MSG[m]) return MSG[m];
+    if (status === 429) return 'Thao tác quá nhanh. Đợi một chút rồi thử lại.';
+    if (status >= 500) return 'Máy chủ gặp lỗi. Thử lại sau ít phút.';
+    if (m && /[^\x00-\x7F]/.test(m)) return m;
+    if (status === 404) return 'Không tìm thấy mục này (có thể đã bị xoá).';
+    return m ? 'Yêu cầu không hợp lệ: ' + m : 'Lỗi ' + status;
+  }
+
+  async function api(method, path, body, opts) {
+    const anon = opts && opts.anon;
+    let res;
+    try {
+      res = await fetch(API + path, {
+        method,
+        headers: Object.assign({ 'Content-Type': 'application/json' }, !anon && token ? { Authorization: 'Bearer ' + token } : {}),
+        body: body === undefined ? undefined : JSON.stringify(body),
+        cache: 'no-store'
+      });
+    } catch (e) {
+      throw new ApiError(0, 'NETWORK', 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
+    }
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+    if (!anon && token && res.status === 401) { signOut('expired'); throw new ApiError(401, 'SESSION', 'Phiên đăng nhập đã hết hạn.'); }
+    if (!anon && token && res.status === 403 && path.startsWith('/admin')) { signOut('forbidden'); throw new ApiError(403, 'SESSION', 'Tài khoản không còn quyền quản trị.'); }
+    if (!res.ok) throw new ApiError(res.status, data && data.code, friendly(res.status, data));
+    return data;
+  }
+
+  // ---------- Thông báo và hộp thoại ----------
+  function toast(message, o) {
+    o = o || {};
+    const box = h('div', { class: 'toast' + (o.error ? ' err' : '') }, h('span', { text: message }));
+    const close = () => box.remove();
+    if (o.undo) {
+      const b = h('button', { class: 'linkbtn', type: 'button', text: 'Hoàn tác', 'aria-label': 'Hoàn tác: ' + message });
+      b.addEventListener('click', async () => {
+        b.disabled = true;
+        try { await o.undo(); close(); toast('Đã hoàn tác.'); } catch (e) { if (!isSession(e)) toast(e.message, { error: true }); close(); }
+      });
+      box.appendChild(b);
+    }
+    const stack = $('toasts'); stack.appendChild(box);
+    while (stack.children.length > 3) stack.firstChild.remove();
+    let timer = setTimeout(close, o.undo ? 9000 : o.error ? 7000 : 4500);
+    box.addEventListener('mouseenter', () => clearTimeout(timer));
+    box.addEventListener('mouseleave', () => { timer = setTimeout(close, 3000); });
+  }
+
+  // Hộp thoại xác nhận: nói rõ điều sắp xảy ra, lý do ghi vào nhật ký, lỗi hiện ngay trong hộp.
+  function ask(o) {
+    return new Promise((resolve) => {
+      let result = false;
+      const dlg = h('dialog', { class: 'dlg', 'aria-labelledby': 'dlgTitle' });
+      const reason = o.reason ? h('textarea', { class: 'textarea', id: 'dlgReason', maxlength: '500', rows: '3', placeholder: o.reason.placeholder || '' }) : null;
+      const check = o.check ? h('input', { type: 'checkbox', id: 'dlgCheck' }) : null;
+      const err = h('div', { class: 'fielderr', role: 'alert' });
+      const cancel = h('button', { class: 'btn', type: 'button', text: 'Huỷ' });
+      const ok = h('button', { class: 'btn ' + (o.tone || 'primary'), type: 'button', text: o.confirm });
+      const close = () => dlg.close();
+      cancel.addEventListener('click', close);
+      ok.addEventListener('click', async () => {
+        err.textContent = '';
+        const value = reason ? reason.value.trim() : '';
+        if (o.reason && o.reason.required && value.length < 3) { err.textContent = 'Nhập lý do (ít nhất 3 ký tự).'; reason.focus(); return; }
+        ok.disabled = cancel.disabled = true;
+        ok.replaceChildren(h('span', { class: 'spin' }), ' Đang xử lý…');
+        try { await o.run(value, check ? check.checked : false); result = true; close(); }
+        catch (e) {
+          if (isSession(e)) { close(); return; }
+          err.textContent = e.message; ok.disabled = cancel.disabled = false; ok.textContent = o.confirm;
+        }
+      });
+      dlg.addEventListener('close', () => { dlg.remove(); resolve(result); });
+      dlg.addEventListener('cancel', (ev) => { if (ok.disabled) ev.preventDefault(); });
+      dlg.addEventListener('click', (ev) => { if (ev.target === dlg && !ok.disabled) close(); });
+      dlg.append(
+        h('div', { class: 'dlg-body' },
+          h('h2', { id: 'dlgTitle', text: o.title }),
+          o.intro ? h('p', null, o.intro) : null,
+          o.effects ? h('ul', null, o.effects.map((t) => h('li', { text: t }))) : null,
+          check ? h('label', { class: 'dlg-extra', for: 'dlgCheck' }, check, h('span', { text: o.check })) : null,
+          reason ? h('div', { class: 'field' }, h('label', { for: 'dlgReason', text: o.reason.label }), reason) : null,
+          err),
+        h('div', { class: 'dlg-foot' }, cancel, ok));
+      document.body.appendChild(dlg);
+      dlg.showModal();
+      (reason || cancel).focus();
     });
+  }
 
-    if (!target) {
-      info.appendChild(el('div', { class: 'quote meta', text: 'Nội dung đã bị xoá.' }));
-    } else if (conversation) {
-      info.appendChild(revealForm(report));
-    } else {
-      var quote = el('div', { class: 'quote' }, [el('div', { class: 'meta', text: 'Của: ' + name(author) })]);
-      if (report.targetType !== 'USER') {
-        quote.appendChild(el('div', { text: target.content || '(không có chữ)' }));
-        if (target.deletedAt) quote.appendChild(el('div', { class: 'meta', text: 'Bài viết đã bị gỡ.' }));
-        if (target.removedAt) quote.appendChild(el('div', { class: 'meta', text: 'Bình luận đã bị gỡ (khôi phục được).' }));
-        var media = target.media && target.media[0];
-        var image = media && (media.type === 'video' ? media.thumbnailUrl : media.url);
-        if (image) quote.appendChild(el('img', { src: image, alt: 'Ảnh của bài viết bị báo cáo', loading: 'lazy' }));
+  // ---------- Khối dùng chung: khung chờ, rỗng, lỗi ----------
+  function skeleton(n) {
+    return h('div', { 'aria-busy': 'true', 'aria-label': 'Đang tải' }, Array.from({ length: n }, () =>
+      h('div', { class: 'skel-row' }, h('div', { class: 'skel', style: 'width:32px;height:32px;border-radius:50%' }),
+        h('div', { style: 'flex:1;display:flex;flex-direction:column;gap:8px' }, h('div', { class: 'skel', style: 'height:12px;width:55%' }), h('div', { class: 'skel', style: 'height:10px;width:85%' })))));
+  }
+  function emptyState(ic, title, text, action) {
+    return h('div', { class: 'state' }, icon(ic), h('b', { text: title }), text ? h('p', { text }) : null, action);
+  }
+  function errorState(err, retry) {
+    return h('div', { class: 'state err', role: 'alert' }, icon(err && err.code === 'NETWORK' ? 'wifi' : 'alert'), h('b', { text: 'Không tải được dữ liệu' }), h('p', { text: err ? err.message : '' }),
+      h('button', { class: 'btn', type: 'button', onclick: retry }, icon('refresh'), 'Thử lại'));
+  }
+  const spinBtn = (label, ic, fn) => h('button', { class: 'btn', type: 'button', onclick: fn }, icon(ic), label);
+
+  // ---------- Điều hướng bằng hash ----------
+  function parseHash() {
+    const raw = location.hash.replace(/^#\/?/, '');
+    const [path, query] = raw.split('?');
+    const params = {};
+    new URLSearchParams(query || '').forEach((v, k) => { params[k] = v; });
+    return { path: path || '', params };
+  }
+  function makeHash(path, params) {
+    const q = new URLSearchParams();
+    for (const k in params || {}) if (params[k]) q.set(k, params[k]);
+    const s = q.toString();
+    return '#/' + path + (s ? '?' + s : '');
+  }
+  // Chọn mục / gõ tìm kiếm chỉ thay mục lịch sử hiện tại, để nút Quay lại vẫn đi về nơi trước đó.
+  function replaceParams(view, patch) {
+    view.params = Object.assign({}, view.params, patch);
+    history.replaceState(null, '', makeHash(view.name, view.params));
+  }
+
+  let view = null;
+  const wide = () => !window.matchMedia('(max-width: 900px)').matches;
+
+  function route() {
+    if (!token) return;
+    const { path, params } = parseHash();
+    const names = { reports: buildReports, users: buildUsers, audit: buildAudit };
+    const name = names[path] ? path : 'overview';
+    if (name === 'overview' && path) history.replaceState(null, '', '#/');
+    document.querySelectorAll('[data-nav]').forEach((a) => { if (a.getAttribute('data-nav') === name) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    const main = $('main');
+    main.className = 'page' + (name === 'reports' ? ' fill' : '');
+    $('app').classList.toggle('fixed', name === 'reports');
+    main.replaceChildren();
+    view = { name, params, update() {}, onQueue() {}, onStats() {} };
+    (names[name] || buildOverview)(view, main);
+    document.title = { overview: 'Tổng quan', reports: 'Báo cáo', users: 'Người dùng', audit: 'Nhật ký' }[name] + ' · Quản trị';
+    main.scrollTop = 0; window.scrollTo(0, 0);
+    main.focus({ preventScroll: true });
+  }
+  window.addEventListener('hashchange', route);
+
+  function pageHead(title, sub, actions) {
+    return h('div', { class: 'page-head' }, h('div', null, h('h1', { text: title }), sub ? h('p', { text: sub }) : null), actions ? h('div', { class: 'head-actions' }, actions) : null);
+  }
+
+  // ---------- Thống kê và hàng đợi báo cáo (dùng chung cho Tổng quan và Báo cáo) ----------
+  let stats = null;
+  async function refreshStats() {
+    try {
+      stats = (await api('GET', '/admin/stats')).data;
+    } catch (e) { return; }
+    paintChrome();
+    view && view.onStats();
+  }
+  // Số mục trong hàng đợi (một đối tượng có thể có nhiều báo cáo); chưa tải thì dùng số báo cáo của stats.
+  const openCount = () => (queues.OPEN.state === 'ready' ? Math.max(queues.OPEN.total, queues.OPEN.items.length) : stats ? stats.openReports : 0);
+  function paintChrome() {
+    if (!stats) return;
+    const badge = $('navBadge'); const n = openCount();
+    badge.hidden = !n;
+    badge.textContent = n > 99 ? '99+' : String(n);
+    badge.classList.toggle('child', queues.OPEN.items.some((i) => i.severity <= 1));
+    badge.setAttribute('aria-label', n + ' mục báo cáo đang chờ');
+    const ga = $('globalAlert');
+    ga.hidden = stats.imageModeration !== 'unavailable';
+    if (!ga.hidden) ga.replaceChildren(icon('alert'), h('span', { text: 'Bộ nhận diện ảnh không chạy: ảnh trong tin nhắn đang KHÔNG được làm mờ. Chạy "node scripts/download-moderation-model.cjs" trong apps/api rồi khởi động lại API.' }));
+  }
+  setInterval(() => { if (token && !document.hidden) refreshStats(); }, 60000);
+
+  const queues = {};
+  for (const s of ['OPEN', 'RESOLVED', 'DISMISSED']) queues[s] = { items: [], total: 0, state: 'idle', err: null, at: 0, run: 0 };
+
+  // Tải hết các trang (50 mục / trang, tối đa 10 trang). Trang đầu hiện ngay, các trang sau nối thêm.
+  async function loadQueue(status, force) {
+    const q = queues[status];
+    if (q.state === 'loading') return;
+    if (!force && q.state === 'ready' && Date.now() - q.at < 30000) return;
+    const run = ++q.run;
+    if (q.state !== 'ready') { q.items = []; }
+    q.state = q.items.length ? 'ready' : 'loading'; q.err = null;
+    const acc = [];
+    try {
+      let page = 1; let pages = 1;
+      do {
+        const res = await api('GET', `/admin/reports?status=${status}&page=${page}&limit=50`);
+        if (run !== q.run) return;
+        acc.push(...res.data);
+        q.items = acc.slice(); q.total = res.meta.total; pages = res.meta.totalPages;
+        q.state = 'ready'; q.at = Date.now();
+        view && view.onQueue();
+        page++;
+      } while (page <= pages && page <= 10);
+      if (!acc.length) { q.items = []; view && view.onQueue(); }
+      if (status === 'OPEN') { paintChrome(); view && view.onStats(); }
+    } catch (e) {
+      if (run !== q.run) return;
+      q.state = 'error'; q.err = e;
+      if (!isSession(e)) view && view.onQueue();
+    }
+  }
+  function dropFromQueue(item) {
+    const q = queues.OPEN;
+    q.items = q.items.filter((i) => i.id !== item.id); q.total = Math.max(0, q.total - 1);
+    queues.RESOLVED.at = queues.DISMISSED.at = 0;
+  }
+
+  // ---------- Tổng quan ----------
+  function buildOverview(v, main) {
+    const queueBox = h('div'); const feedBox = h('div'); const tilesBox = h('div');
+    const stamp = h('span', { class: 'muted' });
+    const reload = () => { load(true); };
+    main.append(
+      pageHead('Tổng quan', null, [stamp, spinBtn('Làm mới', 'refresh', reload)]),
+      h('div', { class: 'grid-2' },
+        h('section', { class: 'card panel', 'aria-labelledby': 'qh' }, h('h2', { id: 'qh', text: 'Hàng đợi báo cáo' }), queueBox),
+        h('section', { class: 'card panel', 'aria-labelledby': 'fh' }, h('h2', { id: 'fh' }, 'Hoạt động gần đây', h('a', { href: '#/audit', class: 'hint', text: 'Xem tất cả' })), feedBox)),
+      tilesBox);
+    queueBox.replaceChildren(skeleton(3)); feedBox.replaceChildren(skeleton(3));
+
+    function paintQueue() {
+      const q = queues.OPEN;
+      if (q.state === 'error') { queueBox.replaceChildren(errorState(q.err, reload)); return; }
+      if (q.state !== 'ready') { queueBox.replaceChildren(skeleton(3)); return; }
+      const items = q.items;
+      const total = Math.max(q.total, items.length);
+      const counts = {}; items.forEach((i) => { counts[i.reason] = (counts[i.reason] || 0) + 1; });
+      const child = items.filter((i) => i.severity <= 1);
+      const anon = items.filter((i) => i.targetType === 'CONVERSATION' && i.target && i.target.anonymous);
+      const oldest = items.reduce((a, i) => (!a || new Date(i.createdAt) < new Date(a.createdAt) ? i : a), null);
+      const first = items[0];
+      const alerts = [];
+      if (child.length) alerts.push(h('a', { class: 'alert-row crit', href: makeHash('reports', { reason: 'CHILD_SAFETY', sel: child[0].id }) }, icon('shield-alert'), h('span', { class: 'grow', text: `${child.length} báo cáo an toàn trẻ em cần xử lý trước` }), h('span', { text: 'Xử lý ngay' }), icon('right')));
+      if (anon.length) alerts.push(h('a', { class: 'alert-row', href: makeHash('reports', { type: 'CONVERSATION' }) }, icon('message'), h('span', { class: 'grow', text: `${anon.length} tin nhắn ẩn danh bị báo cáo: người gửi đang bị tạm tước quyền nhắn ẩn danh` }), icon('right')));
+      if (oldest && Date.now() - new Date(oldest.createdAt) > 864e5) alerts.push(h('div', { class: 'alert-row' }, icon('clock'), h('span', { class: 'grow' }, 'Báo cáo chờ lâu nhất: ', timeEl(oldest.createdAt))));
+      queueBox.replaceChildren(
+        h('div', { class: 'hero' },
+          h('div', null, h('div', { class: 'big', text: num(total) }), h('div', { class: 'muted', text: total ? 'đối tượng đang chờ xử lý' + (stats && stats.openReports > total ? ` (${num(stats.openReports)} báo cáo)` : '') : 'Không còn gì chờ xử lý' })),
+          total ? h('a', { class: 'btn primary cta', href: first ? makeHash('reports', { sel: first.id }) : '#/reports' }, 'Bắt đầu duyệt', icon('right')) : null),
+        alerts.length ? h('div', { class: 'alerts' }, alerts) : null,
+        total ? h('div', { class: 'bars', role: 'list', 'aria-label': 'Số báo cáo đang chờ theo lý do' }, REASON_ORDER.map((r) => {
+          const n = counts[r] || 0;
+          return h('a', { class: `bar ${reasonLevel(r)}${n ? '' : ' zero'}`, role: 'listitem', href: makeHash('reports', { reason: r }) },
+            h('span', { text: REASONS[r] }), h('span', { class: 'track' }, h('span', { class: 'fill', style: `width:${items.length ? Math.round((n / Math.max(...Object.values(counts))) * 100) : 0}%;display:block` })), h('span', { class: 'n', text: String(n) }));
+        })) : emptyState('check', 'Hàng đợi trống', 'Mọi báo cáo đã được xử lý.'));
+    }
+    function paintTiles() {
+      if (!stats) { tilesBox.replaceChildren(h('div', { class: 'tiles' }, Array.from({ length: 5 }, () => h('div', { class: 'card tile' }, h('div', { class: 'skel', style: 'height:14px;width:60%' }), h('div', { class: 'skel', style: 'height:26px;width:40%;margin-top:10px' }))))); return; }
+      const t = (ic, label, value, sub, href) => h(href ? 'a' : 'div', { class: 'card tile', href }, h('div', { class: 'lbl' }, icon(ic), label), h('b', { text: num(value) }), h('div', { class: 'sub', text: sub || ' ' }));
+      tilesBox.replaceChildren(h('div', { class: 'tiles' },
+        t('users', 'Người dùng', stats.users, `+${num(stats.newUsers)} trong 7 ngày`, '#/users'),
+        t('post', 'Bài viết', stats.posts, `+${num(stats.newPosts)} trong 7 ngày`),
+        t('story', 'Tin đang hiển thị', stats.activeStories),
+        t('message', 'Tin nhắn (7 ngày)', stats.newMessages),
+        t('ban', 'Tài khoản bị khoá', stats.bannedUsers, null, '#/users')));
+    }
+    async function load(force) {
+      stamp.textContent = '';
+      paintTiles();
+      const [, , audit] = await Promise.all([
+        refreshStats().then(paintTiles),
+        loadQueue('OPEN', force),
+        api('GET', '/admin/audit?page=1&limit=6').catch((e) => e)
+      ]);
+      if (view !== v) return;
+      paintQueue();
+      if (audit instanceof Error) { if (!isSession(audit)) feedBox.replaceChildren(errorState(audit, reload)); }
+      else feedBox.replaceChildren(audit.data.length ? h('ul', { class: 'feed' }, audit.data.map((a) => {
+        const meta = AUDIT[a.action] || [a.action, '', 'info'];
+        return h('li', null, h('div', null, h('b', { text: meta[0] }), ' ', h('span', { class: 'muted', text: 'bởi ' + actorOf(a.actor) })), h('div', { class: 't' }, timeEl(a.createdAt)));
+      })) : emptyState('clock', 'Chưa có hoạt động nào'));
+      stamp.textContent = 'Cập nhật ' + fmtDate(Date.now());
+    }
+    v.onQueue = paintQueue;
+    paintQueue(); load(false);
+  }
+
+  // ---------- Báo cáo ----------
+  const revealed = new Map(); // id báo cáo -> { data, reason, at }; chỉ trong bộ nhớ của tab này
+
+  const authorOf = (item) => {
+    const t = item.target;
+    if (item.targetType === 'USER') return t;
+    if (item.targetType === 'CONVERSATION') { const r = revealed.get(item.id); return r ? r.data.author : null; }
+    return t ? t.author : null;
+  };
+  const isHardReason = (item) => item.reports.some((r) => r.reason === 'CHILD_SAFETY' || r.reason === 'SENSITIVE');
+
+  function snippet(item) {
+    const t = item.target;
+    if (!t) return 'Nội dung đã bị xoá';
+    if (item.targetType === 'POST' || item.targetType === 'COMMENT') return t.content || (t.media && t.media.length ? '(bài chỉ có ảnh hoặc video)' : '(không có chữ)');
+    if (item.targetType === 'USER') return `${nameOf(t)} ${handleOf(t)}`;
+    return `${t.anonymous ? 'Cuộc trò chuyện ẩn danh' : 'Cuộc trò chuyện'} · ${t.messageCount} tin trong bản chụp`;
+  }
+
+  function buildReports(v, main) {
+    const p = v.params;
+    const status = ['OPEN', 'RESOLVED', 'DISMISSED'].includes(p.status) ? p.status : 'OPEN';
+    v.params = Object.assign({}, p, { status });
+    const rec = queues[status];
+
+    const reasonSel = h('select', { class: 'select', 'aria-label': 'Lọc theo lý do' }, h('option', { value: '', text: 'Mọi lý do' }), REASON_ORDER.map((r) => h('option', { value: r, text: REASONS[r] })));
+    const typeSel = h('select', { class: 'select', 'aria-label': 'Lọc theo loại' }, h('option', { value: '', text: 'Mọi loại' }), Object.keys(TYPES).map((t) => h('option', { value: t, text: TYPES[t] })));
+    reasonSel.value = v.params.reason || ''; typeSel.value = v.params.type || '';
+    const countEl = h('span', { class: 'muted', 'aria-live': 'polite' });
+    const clear = h('button', { class: 'linkbtn', type: 'button', text: 'Xoá bộ lọc', onclick: () => { reasonSel.value = typeSel.value = ''; applyFilters(); } });
+    const applyFilters = () => { replaceParams(v, { reason: reasonSel.value, type: typeSel.value, sel: '' }); update(); };
+    reasonSel.addEventListener('change', applyFilters); typeSel.addEventListener('change', applyFilters);
+    const tab = (s, label) => h('a', { href: makeHash('reports', { status: s === 'OPEN' ? '' : s }), 'aria-current': s === status ? 'true' : null }, label,
+      s === 'OPEN' && stats ? h('span', { class: 'chip high num', text: String(openCount()) }) : null);
+
+    const listCol = h('div', { class: 'card listcol' });
+    const detailCol = h('div', { class: 'card detailcol', id: 'detailCol' });
+    const split = h('div', { class: 'split', 'data-sel': '0' }, listCol, detailCol);
+    main.append(
+      pageHead('Báo cáo', status === 'OPEN' ? 'Xử lý từ trên xuống: an toàn trẻ em và mức nghiêm trọng cao đứng đầu.' : 'Các báo cáo đã đóng, mới nhất trước.', spinBtn('Làm mới', 'refresh', () => { loadQueue(status, true); refreshStats(); })),
+      h('div', { class: 'filters' }, h('nav', { class: 'tabs', 'aria-label': 'Trạng thái báo cáo' }, tab('OPEN', 'Đang chờ'), tab('RESOLVED', 'Đã xử lý'), tab('DISMISSED', 'Đã bỏ qua')), reasonSel, typeSel, clear, countEl),
+      split);
+
+    const visible = () => rec.items.filter((i) => (!v.params.reason || i.reason === v.params.reason) && (!v.params.type || i.targetType === v.params.type));
+    const selectedOf = (list) => list.find((i) => i.id === v.params.sel) || (wide() ? list[0] : null) || null;
+
+    function paintList(list) {
+      if (rec.state === 'error') { listCol.replaceChildren(errorState(rec.err, () => loadQueue(status, true))); return; }
+      if (rec.state !== 'ready') { listCol.replaceChildren(skeleton(6)); return; }
+      if (!list.length) {
+        const filtered = v.params.reason || v.params.type;
+        listCol.replaceChildren(filtered ? emptyState('search', 'Không có mục nào khớp bộ lọc', null, h('button', { class: 'btn', type: 'button', onclick: () => clear.click() }, 'Xoá bộ lọc'))
+          : emptyState(status === 'OPEN' ? 'check' : 'inbox', status === 'OPEN' ? 'Không còn báo cáo nào chờ xử lý' : 'Chưa có mục nào', status === 'OPEN' ? 'Hàng đợi đã sạch. Báo cáo mới sẽ hiện ở đây.' : null));
+        return;
       }
-      info.appendChild(quote);
-    }
-
-    var actions = el('div', { class: 'actions' });
-    if (report.status === 'OPEN') {
-      var resolve = function (action, question) {
-        return function () { if (confirm(question)) act(api('POST', '/admin/reports/' + report.id + '/resolve', { action: action })); };
-      };
-      actions.appendChild(el('button', { text: 'Bỏ qua', onclick: resolve('DISMISS', 'Bỏ qua báo cáo này?') }));
-      if ((report.targetType === 'POST' || report.targetType === 'COMMENT') && target && !target.deletedAt && !target.removedAt) {
-        actions.appendChild(el('button', { class: 'danger', text: 'Gỡ nội dung', onclick: resolve('REMOVE_CONTENT', 'Gỡ nội dung này khỏi ứng dụng?') }));
+      const ul = h('ul', { class: 'q', 'aria-label': 'Danh sách báo cáo' });
+      let lastGroup = null;
+      const sel = selectedOf(list);
+      for (const item of list) {
+        const lv = level(item.severity);
+        if (status === 'OPEN' && lv !== lastGroup) {
+          lastGroup = lv;
+          const n = list.filter((i) => level(i.severity) === lv).length;
+          ul.append(h('li', { class: 'qgroup ' + lv, role: 'presentation' }, h('span', { text: lv === 'child' ? 'An toàn trẻ em · xử lý trước' : LEVEL_LABEL[lv] }), h('span', { class: 'num', text: String(n) })));
+        }
+        const t = item.target;
+        const author = authorOf(item);
+        const btn = h('button', { class: `qitem ${status === 'OPEN' ? lv : ''}`, type: 'button', 'data-id': item.id, 'aria-current': sel && sel.id === item.id ? 'true' : null },
+          h('div', { class: 'qline' },
+            status === 'OPEN' ? (lv === 'child' ? chip('child', 'An toàn trẻ em', 'shield-alert') : chip(lv === 'low' ? '' : lv, LEVEL_LABEL[lv])) : null,
+            h('span', { class: 'chip plain' }, icon(TYPE_ICON[item.targetType] || 'file'), TYPES[item.targetType] || item.targetType),
+            lv === 'child' && status === 'OPEN' ? null : h('span', { class: 'muted', text: REASONS[item.reason] || item.reason })),
+          h('div', { class: 'qsnip', text: snippet(item) }),
+          h('div', { class: 'qmeta' },
+            h('span', null, icon('users'), `${item.reportCount} người báo cáo`),
+            h('span', null, status === 'OPEN' ? timeEl(item.createdAt) : timeEl(item.resolvedAt || item.createdAt)),
+            !t ? chip('', 'Đã xoá') : null,
+            t && (t.deletedAt || t.removedAt) ? chip('mid', 'Đã gỡ') : null,
+            author && author.bannedAt ? chip('high', 'Đã khoá') : null));
+        btn.addEventListener('click', () => choose(item.id));
+        ul.append(h('li', null, btn));
       }
-      // Hội thoại: server tự biết ai bị báo cáo, không cần xem danh tính để khoá.
-      if (conversation ? target : author && !author.bannedAt) {
-        actions.appendChild(el('button', { class: 'danger', text: 'Khoá tài khoản', onclick: resolve('BAN_USER', 'Khoá tài khoản ' + (conversation ? 'người bị báo cáo' : name(author)) + '?') }));
+      ul.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+        const all = [...ul.querySelectorAll('.qitem')]; const i = all.indexOf(document.activeElement);
+        if (i < 0) return;
+        ev.preventDefault();
+        (all[i + (ev.key === 'ArrowDown' ? 1 : -1)] || all[i]).focus();
+      });
+      listCol.replaceChildren(ul);
+    }
+
+    function choose(id) {
+      replaceParams(v, { sel: id });
+      listCol.querySelectorAll('.qitem').forEach((b) => b.setAttribute('aria-current', b.getAttribute('data-id') === id ? 'true' : 'false'));
+      paintDetail(selectedOf(visible()));
+      if (!wide()) { const hd = detailCol.querySelector('h2'); hd && hd.focus(); }
+    }
+
+    function paintDetail(item) {
+      split.setAttribute('data-sel', item ? '1' : '0');
+      if (rec.state !== 'ready') { detailCol.replaceChildren(h('div', { class: 'detail-body' }, skeleton(4))); return; }
+      if (!item) { detailCol.replaceChildren(emptyState('inbox', 'Chọn một báo cáo để xem chi tiết', 'Nội dung, người báo cáo và các thao tác sẽ hiện ở đây.')); return; }
+      detailCol.replaceChildren(detailPanel(item));
+    }
+
+    function update() {
+      const list = visible();
+      reasonSel.value = v.params.reason || ''; typeSel.value = v.params.type || '';
+      clear.hidden = !(v.params.reason || v.params.type);
+      countEl.textContent = rec.state === 'ready' ? (list.length === rec.items.length ? `${num(rec.items.length)} mục` : `${num(list.length)} / ${num(rec.items.length)} mục`) + (rec.total > rec.items.length ? ` (đang hiện ${num(rec.items.length)} trên ${num(rec.total)} mục gần nhất)` : '') : '';
+      paintList(list);
+      paintDetail(selectedOf(list));
+    }
+    v.update = update;
+    v.onQueue = update;
+    v.onStats = () => { const n = main.querySelector('.tabs a'); const c = n && n.querySelector('.chip'); if (!n || !stats) return; if (c) c.textContent = String(openCount()); else n.append(h('span', { class: 'chip high num', text: String(openCount()) })); };
+
+    // Sau khi xử lý xong một mục: mục đó rời hàng đợi, chọn mục kế tiếp để làm liên tục.
+    function advance(item) {
+      const list = visible(); const idx = list.findIndex((i) => i.id === item.id);
+      dropFromQueue(item); revealed.delete(item.id);
+      const next = visible()[Math.min(Math.max(idx, 0), visible().length - 1)];
+      replaceParams(v, { sel: next && wide() ? next.id : '' });
+      update(); refreshStats();
+      if (!wide()) $('main').focus({ preventScroll: true });
+    }
+
+    // ----- Chi tiết một báo cáo -----
+    function detailPanel(item) {
+      const t = item.target; const open = item.status === 'OPEN'; const lv = level(item.severity);
+      const type = item.targetType; const author = authorOf(item);
+      const hard = isHardReason(item);
+      const kind = type === 'POST' ? 'bài viết' : type === 'COMMENT' ? 'bình luận' : type === 'USER' ? 'tài khoản' : 'cuộc trò chuyện';
+
+      const head = h('div', { class: 'dhead' },
+        h('button', { class: 'btn sm back', type: 'button', onclick: () => { replaceParams(v, { sel: '' }); update(); } }, icon('left'), 'Danh sách'),
+        h('div', { class: 'chips' },
+          lv === 'child' ? chip('child', 'An toàn trẻ em', 'shield-alert') : chip(lv === 'low' ? '' : lv, LEVEL_LABEL[lv]),
+          h('span', { class: 'chip plain' }, icon(TYPE_ICON[type] || 'file'), TYPES[type] || type),
+          open ? chip('info', 'Đang chờ') : chip(item.status === 'RESOLVED' ? 'ok' : '', item.status === 'RESOLVED' ? 'Đã xử lý' : 'Đã bỏ qua')),
+        h('h2', { tabindex: '-1', text: `${TYPES[type] || type} bị báo cáo` + (lv === 'child' ? '' : ': ' + (REASONS[item.reason] || item.reason)) }),
+        h('div', { class: 'muted' }, `${item.reportCount} người báo cáo · báo cáo đầu tiên `, timeEl(item.createdAt)));
+
+      const sections = [];
+      if (lv === 'child' && open) sections.push(h('div', { class: 'banner', role: 'note' }, icon('shield-alert'), h('div', null, h('b', { text: 'Báo cáo an toàn trẻ em: xử lý trước các báo cáo khác.' }), 'Không tải xuống, chụp lại hay chuyển tiếp nội dung này. Ảnh được làm mờ cho tới khi bạn bấm xem. Theo quy trình của đơn vị vận hành, báo cho cơ quan chức năng khi cần.')));
+      if (!open) sections.push(h('div', { class: 'banner ' + (item.status === 'RESOLVED' ? 'done' : 'info'), role: 'note' }, icon(item.status === 'RESOLVED' ? 'check' : 'info'), h('div', null, h('b', { text: item.status === 'RESOLVED' ? 'Đã xử lý' : 'Đã bỏ qua' }), item.resolvedAt ? `Lúc ${fmtDate(item.resolvedAt)} (${rel(item.resolvedAt)}). Xem chi tiết thao tác trong Nhật ký.` : '')));
+
+      // Nội dung bị báo cáo
+      const content = h('div', { class: 'content-box' });
+      if (type === 'CONVERSATION' && t) content.hidden = true;
+      else if (!t) content.append(h('span', { class: 'muted', text: 'Nội dung đã bị xoá hẳn khỏi hệ thống. Bạn chỉ có thể đóng báo cáo.' }));
+      else if (type === 'USER') content.append(person(t), h('p', { class: 'muted', style: 'margin-top:8px', text: 'Báo cáo nhắm vào cả tài khoản này.' }));
+      else {
+        content.append(person(t.author, ' · ' + (type === 'POST' ? 'tác giả' : 'người bình luận')));
+        content.append(h('div', { class: 'text', text: t.content || '(không có chữ)' }));
+        if (t.deletedAt) content.append(h('div', { style: 'margin-top:8px' }, chip('mid', 'Bài viết đã bị gỡ')));
+        if (t.removedAt) content.append(h('div', { style: 'margin-top:8px' }, chip('mid', 'Bình luận đã bị gỡ (khôi phục được)')));
+        const m = t.media && t.media[0]; const src = m && safeUrl(m.type === 'video' ? m.thumbnailUrl : m.url);
+        if (src) content.append(mediaBox(src, m.type === 'video' ? 'Ảnh đại diện của video bị báo cáo' : 'Ảnh của bài viết bị báo cáo', hard, m.type === 'video'));
+        else if (m && m.type === 'video') content.append(h('div', { class: 'muted', style: 'margin-top:10px' }, icon('video'), ' Bài có video (chưa có ảnh xem trước).'));
       }
-    } else {
-      actions.appendChild(el('span', { class: 'meta', text: (report.status === 'RESOLVED' ? 'Đã xử lý' : 'Đã bỏ qua') + (report.resolvedAt ? ' · ' + when(report.resolvedAt) : '') }));
+      sections.push(h('section', { class: 'sec' }, h('h3', { text: 'Nội dung bị báo cáo' }), t && type === 'CONVERSATION' ? conversationBlock(item) : content));
+
+      // Người báo cáo
+      sections.push(h('section', { class: 'sec' }, h('h3', { text: `Người báo cáo (${item.reports.length})` }),
+        item.reports.map((r) => h('div', { class: 'reporter' }, avatar(r.reporter, 32),
+          h('div', null, h('div', { class: 'why' }, h('b', { text: nameOf(r.reporter) }), h('span', { class: 'chip ' + (r.reason === 'CHILD_SAFETY' ? 'child' : ''), text: REASONS[r.reason] || r.reason }), h('span', { class: 'muted' }, timeEl(r.createdAt))),
+            r.note ? h('div', { class: 'note', text: r.note }) : h('div', { class: 'faint', text: 'Không ghi chú.' }))))));
+
+      // Người bị báo cáo
+      const siblings = author ? queues.OPEN.items.filter((i) => i.id !== item.id && authorOf(i) && authorOf(i).id === author.id) : [];
+      const who = h('section', { class: 'sec' }, h('h3', { text: 'Người bị báo cáo' }));
+      if (!author) who.append(h('div', { class: 'muted', text: type === 'CONVERSATION' ? 'Danh tính đang được ẩn. Chỉ hiện sau khi bạn nêu lý do xem ở trên.' : 'Không xác định được người này (nội dung đã bị xoá).' }));
+      else {
+        who.append(h('div', { class: 'content-box' },
+          h('div', { style: 'display:flex;gap:12px;align-items:center;flex-wrap:wrap' }, avatar(author, 40), h('div', { style: 'flex:1;min-width:0' }, h('b', { text: nameOf(author) }), h('div', { class: 'muted', text: handleOf(author) })),
+            h('a', { class: 'btn sm', href: makeHash('users', { q: author.username }) }, 'Xem trong Người dùng')),
+          h('div', { class: 'chips', style: 'margin-top:10px' },
+            author.bannedAt ? chip('high', 'Đã khoá tài khoản', 'ban') : chip('ok', 'Tài khoản đang hoạt động'),
+            author.anonymousSuspendedAt ? chip('mid', 'Đang bị tước quyền nhắn ẩn danh') : null),
+          siblings.length ? h('div', { style: 'margin-top:10px' }, `Còn ${siblings.length} mục khác đang chờ về người này: `, siblings.slice(0, 4).map((s, i) => [i ? ', ' : '', h('a', { href: makeHash('reports', { sel: s.id }), text: `${TYPES[s.targetType]} (${REASONS[s.reason]})` })])) : null,
+          h('div', { class: 'hint', style: 'margin-top:10px' }, 'Hệ thống chưa có trang lịch sử riêng cho từng người. Các thao tác trước đây nằm trong ', h('a', { href: '#/audit', text: 'Nhật ký' }), '.')));
+      }
+      sections.push(who);
+
+      // Thao tác
+      const bar = h('div', { class: 'actionbar' });
+      if (open) {
+        bar.append(h('button', { class: 'btn', type: 'button', onclick: () => doDismiss(item) }, icon('check'), t ? 'Bỏ qua báo cáo' : 'Đóng báo cáo'));
+        bar.append(h('span', { class: 'spacer' }));
+        if ((type === 'POST' || type === 'COMMENT') && t && !t.deletedAt && !t.removedAt) bar.append(h('button', { class: 'btn warn-ghost', type: 'button', onclick: () => doRemove(item) }, icon('trash'), type === 'POST' ? 'Gỡ bài viết' : 'Gỡ bình luận'));
+        const canBan = type === 'CONVERSATION' ? !!t : !!author && !author.bannedAt;
+        if (canBan) bar.append(h('button', { class: 'btn danger', type: 'button', onclick: () => doBan(item) }, icon('ban'), 'Khoá tài khoản'));
+      } else if (type === 'COMMENT' && t && t.removedAt) {
+        bar.append(h('button', { class: 'btn', type: 'button', onclick: () => doRestore(item) }, icon('undo'), 'Khôi phục bình luận'), h('span', { class: 'hint', text: 'Bình luận hiện lại cho mọi người.' }));
+      } else bar.hidden = true;
+      return h('div', { class: 'detail' }, h('div', { class: 'detail-body' }, head, sections), bar);
     }
-    if (report.targetType === 'COMMENT' && target && target.removedAt) {
-      actions.appendChild(el('button', { text: 'Khôi phục bình luận', onclick: function () { if (confirm('Hiện lại bình luận này cho mọi người?')) act(api('POST', '/admin/comments/' + target.id + '/restore', {})); } }));
+
+    function mediaBox(src, alt, blurred, isVideo) {
+      const box = h('div', { class: 'media' + (blurred ? ' blurred' : '') });
+      const img = h('img', { src, alt, loading: 'lazy', referrerpolicy: 'no-referrer' });
+      img.addEventListener('error', () => box.replaceChildren(h('div', { class: 'broken', text: 'Không tải được ảnh (liên kết có thể đã hết hạn).' })));
+      box.append(img);
+      if (blurred) {
+        const btn = h('button', { type: 'button' }, icon('eye'), 'Ảnh có thể gây khó chịu · Bấm để xem');
+        btn.addEventListener('click', () => { box.classList.remove('blurred'); cover.remove(); });
+        const cover = h('div', { class: 'cover' }, btn); box.append(cover);
+      }
+      return box;
     }
-    return el('div', { class: 'row' }, [info, actions]);
+
+    // Tin nhắn riêng tư: ẩn cho tới khi nêu lý do (ghi vào nhật ký).
+    function conversationBlock(item) {
+      const t = item.target; const rev = revealed.get(item.id);
+      if (rev) {
+        const d = rev.data;
+        const chat = h('div', { class: 'chat', role: 'log', 'aria-label': 'Bản chụp cuộc trò chuyện' });
+        (d.messages || []).forEach((m) => {
+          const fromRep = m.senderId === d.reportedUserId;
+          const bubble = h('div', { class: 'bubble' + (fromRep ? ' rep' : '') }, h('div', { class: 'who' }, (fromRep ? 'Người bị báo cáo' : 'Người báo cáo') + ' · ', timeEl(m.createdAt)), m.content ? h('div', { class: 'text', text: m.content }) : null);
+          const src = safeUrl(m.imageUrl);
+          if (src) bubble.append(mediaBox(src, 'Ảnh trong tin nhắn bị báo cáo', !!m.sensitive || isHardReason(item)));
+          chat.append(bubble);
+        });
+        return h('div', { class: 'content-box' },
+          h('div', { class: 'chips' }, chip('mid', 'Đã xem lúc ' + fmtDate(rev.at), 'eye'), d.anonymous ? chip('info', 'Người này nhắn ẨN DANH', 'eye-off') : null),
+          h('div', { class: 'hint', style: 'margin-top:6px', text: 'Lý do bạn đã nêu: ' + rev.reason }),
+          d.messages && d.messages.length ? chat : h('p', { class: 'muted', text: 'Bản chụp không có tin nào.' }));
+      }
+      const reason = h('textarea', { class: 'textarea', id: 'revReason', maxlength: '500', rows: '3', placeholder: 'Ví dụ: người nhận báo bị đòi chuyển khoản, cần đọc tin để xác định.' });
+      const count = h('div', { class: 'counter', text: '0 / 500' });
+      const err = h('div', { class: 'fielderr', role: 'alert' });
+      const go = h('button', { class: 'btn', type: 'button', disabled: true }, icon('eye'), 'Ghi nhật ký và xem');
+      reason.addEventListener('input', () => { go.disabled = reason.value.trim().length < 3; count.textContent = reason.value.length + ' / 500'; });
+      go.addEventListener('click', async () => {
+        const value = reason.value.trim();
+        if (value.length < 3) { err.textContent = 'Nhập lý do (ít nhất 3 ký tự).'; return; }
+        go.disabled = true; err.textContent = '';
+        try {
+          const res = await api('POST', `/admin/reports/${item.id}/identity`, { reason: value });
+          revealed.set(item.id, { data: res.data, reason: value, at: Date.now() });
+          toast('Đã ghi vào nhật ký. Chỉ xem tin nhắn khi cần xử lý báo cáo.');
+          update();
+        } catch (e) { if (!isSession(e)) { err.textContent = e.message; go.disabled = false; } }
+      });
+      return h('div', { class: 'content-box lock' },
+        h('div', { class: 'chips' }, chip('', 'Riêng tư', 'lock'), t && t.anonymous ? chip('info', 'Người gửi nhắn ẨN DANH', 'eye-off') : null, chip('', `${t ? t.messageCount : 0} tin trong bản chụp`)),
+        h('p', { style: 'margin-top:10px' }, 'Tin nhắn và danh tính thật của người bị báo cáo đang được ẩn. Chỉ xem khi cần để xử lý báo cáo này.'),
+        h('ul', null, h('li', { text: 'Tên bạn, lý do và thời điểm xem được ghi vào Nhật ký.' }), h('li', { text: 'Mỗi lần xem là một dòng nhật ký riêng.' }), h('li', { text: 'Bỏ qua hoặc khoá tài khoản không cần xem danh tính.' })),
+        h('label', { for: 'revReason', style: 'font-weight:600;font-size:13px', text: 'Lý do xem (bắt buộc)' }), reason, count, err,
+        h('div', { style: 'margin-top:8px' }, go));
+    }
+
+    // ----- Các thao tác -----
+    const targetName = (item) => (authorOf(item) ? `${nameOf(authorOf(item))} ${handleOf(authorOf(item))}` : 'người bị báo cáo');
+    const resolveCall = (item, action, reason) => api('POST', `/admin/reports/${item.id}/resolve`, reason ? { action, reason } : { action });
+
+    function doDismiss(item) {
+      const anon = item.targetType === 'CONVERSATION' && item.target && item.target.anonymous;
+      const none = !item.target;
+      ask({
+        title: none ? 'Đóng báo cáo này?' : 'Bỏ qua báo cáo này?',
+        intro: none ? 'Nội dung đã bị xoá nên không còn gì để xử lý thêm.' : 'Bạn cho rằng nội dung này không vi phạm.',
+        effects: [`Đóng ${item.reportCount} báo cáo về ${item.targetType === 'CONVERSATION' ? 'cuộc trò chuyện' : 'đối tượng'} này.`, 'Không gỡ gì và không khoá ai.']
+          .concat(anon ? ['Người nhắn ẩn danh được trả lại quyền nhắn ẩn danh, trừ khi từ 3 người khác nhau đã báo cáo họ trong 30 ngày qua.'] : []),
+        reason: { label: 'Lý do (không bắt buộc, ghi vào nhật ký)', placeholder: 'Ví dụ: nội dung không vi phạm quy định.' },
+        confirm: none ? 'Đóng báo cáo' : 'Bỏ qua báo cáo', tone: 'primary',
+        run: async (reason) => { await resolveCall(item, 'DISMISS', reason); }
+      }).then((done) => { if (done) { advance(item); toast('Đã bỏ qua báo cáo.'); } });
+    }
+
+    function doRemove(item) {
+      const post = item.targetType === 'POST'; const author = authorOf(item);
+      ask({
+        title: post ? 'Gỡ bài viết này?' : 'Gỡ bình luận này?',
+        intro: 'Nội dung sẽ biến mất khỏi ứng dụng với mọi người.',
+        effects: [`Đóng ${item.reportCount} báo cáo về nội dung này.`, post ? 'Trang này chưa có nút khôi phục bài viết đã gỡ.' : 'Bạn có thể khôi phục bình luận ở tab "Đã xử lý" hoặc bằng nút Hoàn tác ngay sau đó.', 'Tác giả không bị khoá, trừ khi bạn chọn bên dưới.'],
+        check: author && !author.bannedAt ? `Đồng thời khoá tài khoản của ${nameOf(author)} ${handleOf(author)}` : null,
+        reason: { label: 'Lý do (không bắt buộc, ghi vào nhật ký)', placeholder: 'Ví dụ: vi phạm tiêu chuẩn cộng đồng về quấy rối.' },
+        confirm: post ? 'Gỡ bài viết' : 'Gỡ bình luận', tone: 'danger',
+        run: async (reason, alsoBan) => {
+          await resolveCall(item, 'REMOVE_CONTENT', reason);
+          if (alsoBan) {
+            try { await resolveCall(item, 'BAN_USER', reason); } catch (e) { if (!isSession(e)) toast('Đã gỡ nội dung nhưng chưa khoá được tài khoản: ' + e.message, { error: true }); }
+          }
+        }
+      }).then((done) => {
+        if (!done) return;
+        const comment = item.targetType === 'COMMENT' ? item.target : null;
+        advance(item);
+        toast(post ? 'Đã gỡ bài viết.' : 'Đã gỡ bình luận.', comment ? { undo: () => api('POST', `/admin/comments/${comment.id}/restore`, { reason: 'Hoàn tác' }).then(() => { queues.RESOLVED.at = 0; refreshStats(); }) } : undefined);
+      });
+    }
+
+    function doBan(item) {
+      const conv = item.targetType === 'CONVERSATION'; const author = authorOf(item);
+      ask({
+        title: conv ? 'Khoá tài khoản người bị báo cáo?' : `Khoá tài khoản ${targetName(item)}?`,
+        intro: conv ? 'Hệ thống tự xác định người bị báo cáo, bạn không cần xem danh tính để khoá.' : null,
+        effects: ['Họ không đăng nhập và không dùng được ứng dụng nữa, kể cả trên thiết bị đang đăng nhập.', `Đóng ${item.reportCount} báo cáo liên quan.`, conv ? 'Danh tính vẫn được ẩn với bạn nếu bạn chưa xem. Mở khoá ở mục Người dùng nếu cần.' : 'Mở khoá lại được ở mục Người dùng hoặc bằng nút Hoàn tác ngay sau đó.'],
+        reason: { label: 'Lý do (không bắt buộc, ghi vào nhật ký)', placeholder: 'Ví dụ: tái phạm nhiều lần.' },
+        confirm: 'Khoá tài khoản', tone: 'danger',
+        run: async (reason) => { await resolveCall(item, 'BAN_USER', reason); }
+      }).then((done) => {
+        if (!done) return;
+        advance(item);
+        toast('Đã khoá tài khoản.', author && author.id ? { undo: () => api('DELETE', `/admin/users/${author.id}/ban`, { reason: 'Hoàn tác' }).then(() => { refreshStats(); }) } : undefined);
+      });
+    }
+
+    function doRestore(item) {
+      const c = item.target;
+      ask({
+        title: 'Khôi phục bình luận này?', intro: 'Bình luận sẽ hiện lại cho mọi người.',
+        reason: { label: 'Lý do (không bắt buộc, ghi vào nhật ký)', placeholder: 'Ví dụ: kháng nghị đúng.' },
+        confirm: 'Khôi phục bình luận', tone: 'primary',
+        run: async (reason) => { await api('POST', `/admin/comments/${c.id}/restore`, reason ? { reason } : {}); }
+      }).then((done) => {
+        if (!done) return;
+        Object.values(queues).forEach((q) => q.items.forEach((i) => { if (i.targetType === 'COMMENT' && i.target && i.target.id === c.id) i.target.removedAt = null; }));
+        update(); toast('Đã khôi phục bình luận.');
+      });
+    }
+
+    update(); loadQueue(status, false); refreshStats();
   }
 
-  function auditRow(entry) {
-    return el('div', { class: 'row' }, [
-      el('div', {}, [
-        el('div', {}, [el('b', { text: ACTIONS[entry.action] || entry.action })]),
-        el('div', { class: 'meta', text: name(entry.actor) + ' · ' + when(entry.createdAt) + ' · ' + (TYPES[entry.targetType] || entry.targetType) + ' ' + entry.targetId }),
-        entry.reason ? el('div', { class: 'meta', text: 'Lý do: ' + entry.reason }) : null
-      ]),
-      el('div')
-    ]);
+  // ---------- Người dùng ----------
+  function buildUsers(v, main) {
+    let page = Math.max(1, parseInt(v.params.page, 10) || 1);
+    let q = v.params.q || '';
+    let run = 0; let rows = []; let meta = null;
+    const input = h('input', { class: 'input', type: 'search', id: 'userQ', placeholder: 'Tìm theo tên, @tên người dùng hoặc email', 'aria-label': 'Tìm người dùng', value: q, autocomplete: 'off', maxlength: '100' });
+    const host = h('div', { class: 'card' });
+    main.append(pageHead('Người dùng', 'Tìm người dùng, xem tình trạng tài khoản và xử lý.', spinBtn('Làm mới', 'refresh', () => load())),
+      h('div', { class: 'toolbar' }, h('div', { class: 'searchbox' }, icon('search'), input)), host);
+    let timer;
+    input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { q = input.value.trim(); page = 1; replaceParams(v, { q, page: '' }); load(); }, 300); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(timer); q = input.value.trim(); page = 1; replaceParams(v, { q, page: '' }); load(); } });
+
+    function statusChips(u) {
+      const c = [];
+      if (u.role === 'ADMIN') c.push(chip('info', 'Quản trị viên', 'shield'));
+      if (u.bannedAt) c.push(chip('high', 'Đã khoá', 'ban'));
+      if (u.ageLockedAt) c.push(chip('high', 'Khoá vì dưới 18 tuổi'));
+      if (u.deletedAt) c.push(chip('', 'Đã xoá tài khoản'));
+      c.push(u.anonymousSuspendedAt ? chip('mid', 'Bị tước quyền nhắn ẩn danh') : chip('plain', 'Được nhắn ẩn danh', 'eye-off'));
+      return h('div', { class: 'chips' }, c);
+    }
+
+    function userAction(u, kind) {
+      const n = `${nameOf(u)} ${handleOf(u)}`;
+      const reason = { label: 'Lý do (không bắt buộc, ghi vào nhật ký)', placeholder: 'Ví dụ: đã xác minh qua email.' };
+      const cfg = {
+        ban: { title: `Khoá tài khoản ${n}?`, effects: ['Họ không đăng nhập và không dùng được ứng dụng nữa, kể cả trên thiết bị đang đăng nhập.', 'Mở khoá lại được bất cứ lúc nào ở đây.'], confirm: 'Khoá tài khoản', tone: 'danger', call: () => (r) => api('POST', `/admin/users/${u.id}/ban`, r ? { reason: r } : {}), patch: { bannedAt: new Date().toISOString() }, ok: 'Đã khoá tài khoản.', undo: { call: (r) => api('DELETE', `/admin/users/${u.id}/ban`, { reason: 'Hoàn tác' }), patch: { bannedAt: null } } },
+        unban: { title: `Mở khoá tài khoản ${n}?`, effects: ['Họ đăng nhập và dùng ứng dụng lại được.'], confirm: 'Mở khoá', tone: 'primary', call: () => (r) => api('DELETE', `/admin/users/${u.id}/ban`, r ? { reason: r } : {}), patch: { bannedAt: null }, ok: 'Đã mở khoá tài khoản.', undo: { call: () => api('POST', `/admin/users/${u.id}/ban`, { reason: 'Hoàn tác' }), patch: { bannedAt: new Date().toISOString() } } },
+        age: { title: `Mở khoá tuổi cho ${n}?`, effects: ['Tài khoản dùng lại được.', 'Ngày sinh đã khai bị xoá; họ phải khai lại (chỉ khai được một lần).', 'Chỉ làm khi bạn đã xác minh họ khai nhầm. Không hoàn tác được.'], confirm: 'Mở khoá tuổi', tone: 'primary', call: () => (r) => api('DELETE', `/admin/users/${u.id}/age-lock`, r ? { reason: r } : {}), patch: { ageLockedAt: null, birthDate: null }, ok: 'Đã mở khoá tuổi.' },
+        anonOff: { title: `Tước quyền nhắn ẩn danh của ${n}?`, effects: ['Họ không gửi được tin nhắn ẩn danh nữa.', 'Trả lại được bất cứ lúc nào ở đây.'], confirm: 'Tước quyền', tone: 'danger', call: () => (r) => api('DELETE', `/admin/users/${u.id}/anonymous`, r ? { reason: r } : {}), patch: { anonymousSuspendedAt: new Date().toISOString() }, ok: 'Đã tước quyền nhắn ẩn danh.', undo: { call: () => api('POST', `/admin/users/${u.id}/anonymous`, { reason: 'Hoàn tác' }), patch: { anonymousSuspendedAt: null } } },
+        anonOn: { title: `Trả quyền nhắn ẩn danh cho ${n}?`, effects: ['Họ gửi được tin nhắn ẩn danh trở lại (vẫn theo các giới hạn thường).'], confirm: 'Trả quyền', tone: 'primary', call: () => (r) => api('POST', `/admin/users/${u.id}/anonymous`, r ? { reason: r } : {}), patch: { anonymousSuspendedAt: null }, ok: 'Đã trả quyền nhắn ẩn danh.', undo: { call: () => api('DELETE', `/admin/users/${u.id}/anonymous`, { reason: 'Hoàn tác' }), patch: { anonymousSuspendedAt: new Date().toISOString() } } }
+      }[kind];
+      ask({ title: cfg.title, effects: cfg.effects, reason, confirm: cfg.confirm, tone: cfg.tone, run: cfg.call() }).then((done) => {
+        if (!done) return;
+        Object.assign(u, cfg.patch); paintRows(); refreshStats();
+        toast(`${cfg.ok.replace(/\.$/, '')} · ${handleOf(u)}`, cfg.undo ? { undo: async () => { await cfg.undo.call(); Object.assign(u, cfg.undo.patch); if (view === v) paintRows(); refreshStats(); } } : undefined);
+      });
+    }
+
+    function userRow(u) {
+      const acts = [];
+      if (u.bannedAt) acts.push(h('button', { class: 'btn sm', type: 'button', onclick: () => userAction(u, 'unban') }, 'Mở khoá'));
+      else if (u.role !== 'ADMIN' && !u.deletedAt && (!me || u.id !== me.id)) acts.push(h('button', { class: 'btn sm warn-ghost', type: 'button', onclick: () => userAction(u, 'ban') }, 'Khoá tài khoản'));
+      if (u.ageLockedAt) acts.push(h('button', { class: 'btn sm', type: 'button', onclick: () => userAction(u, 'age') }, 'Mở khoá tuổi'));
+      if (!u.deletedAt) acts.push(u.anonymousSuspendedAt ? h('button', { class: 'btn sm', type: 'button', onclick: () => userAction(u, 'anonOn') }, 'Trả quyền ẩn danh') : h('button', { class: 'btn sm', type: 'button', onclick: () => userAction(u, 'anonOff') }, 'Tước quyền ẩn danh'));
+      return h('tr', { class: u.deletedAt ? 'dim' : '' },
+        h('td', null, h('div', { class: 'person' }, avatar(u, 36), h('div', null, h('b', { text: nameOf(u) }), h('span', { class: 'sub', text: handleOf(u) }), h('span', { class: 'sub', text: u.email })))),
+        h('td', null, statusChips(u), u.ageLockedAt && u.birthDate ? h('div', { class: 'hint', style: 'margin-top:4px', text: 'Ngày sinh đã khai: ' + fmtDay(u.birthDate) }) : null),
+        h('td', { class: 'num', style: 'white-space:nowrap' }, `${num(u._count.posts)} bài viết`, h('br'), `${num(u._count.followers)} người theo dõi`, h('br'), h('span', { class: 'muted' }, 'Tham gia ', timeEl(u.createdAt))),
+        h('td', null, h('div', { class: 'rowact' }, acts)));
+    }
+
+    function paintRows() {
+      if (!rows.length) { host.replaceChildren(emptyState('search', q ? 'Không tìm thấy người dùng nào' : 'Chưa có người dùng', q ? 'Thử tên hoặc email khác.' : null)); return; }
+      host.replaceChildren(
+        h('div', { class: 'tblwrap' }, h('table', { class: 'tbl stack' }, h('caption', { class: 'sr', text: 'Danh sách người dùng' }),
+          h('thead', null, h('tr', null, ['Người dùng', 'Tình trạng', 'Hoạt động', 'Thao tác'].map((t) => h('th', { scope: 'col', text: t })))),
+          h('tbody', null, rows.map(userRow)))),
+        pager(meta, (p) => { page = p; replaceParams(v, { page: p > 1 ? String(p) : '' }); load(); }));
+    }
+
+    async function load() {
+      const my = ++run;
+      host.replaceChildren(skeleton(6));
+      try {
+        const res = await api('GET', `/admin/users?q=${encodeURIComponent(q)}&page=${page}&limit=20`);
+        if (my !== run || view !== v) return;
+        rows = res.data; meta = res.meta; paintRows();
+      } catch (e) { if (my === run && !isSession(e)) host.replaceChildren(errorState(e, load)); }
+    }
+    load();
   }
 
-  function userRow(user) {
-    var info = el('div', {}, [
-      el('div', {}, [
-        el('b', { text: name(user) + ' ' }),
-        user.role === 'ADMIN' ? el('span', { class: 'tag', text: 'Quản trị' }) : null,
-        user.bannedAt ? el('span', { class: 'tag banned', text: 'Đã khoá' }) : null,
-        user.ageLockedAt ? el('span', { class: 'tag banned', text: 'Khoá vì dưới 18 tuổi' }) : null,
-        user.anonymousSuspendedAt ? el('span', { class: 'tag banned', text: 'Bị tước quyền ẩn danh' }) : null,
-        user.deletedAt ? el('span', { class: 'tag', text: 'Đã xoá tài khoản' }) : null
-      ]),
-      el('div', { class: 'meta', text: user.email + ' · ' + user._count.posts + ' bài viết · ' + user._count.followers + ' người theo dõi · tham gia ' + when(user.createdAt) })
-    ]);
-    var actions = el('div', { class: 'actions' });
-    if (user.bannedAt) {
-      actions.appendChild(el('button', { text: 'Mở khoá', onclick: function () { act(api('DELETE', '/admin/users/' + user.id + '/ban')); } }));
-    } else if (user.role !== 'ADMIN') {
-      actions.appendChild(el('button', { class: 'danger', text: 'Khoá tài khoản', onclick: function () { if (confirm('Khoá tài khoản ' + name(user) + '?')) act(api('POST', '/admin/users/' + user.id + '/ban')); } }));
-    }
-    if (user.ageLockedAt) {
-      actions.appendChild(el('button', { text: 'Mở khoá tuổi', onclick: function () { if (confirm('Mở khoá và cho ' + name(user) + ' khai lại ngày sinh?')) act(api('DELETE', '/admin/users/' + user.id + '/age-lock')); } }));
-    }
-    if (user.anonymousSuspendedAt) {
-      actions.appendChild(el('button', { text: 'Trả quyền ẩn danh', onclick: function () { if (confirm('Cho ' + name(user) + ' gửi tin ẩn danh trở lại?')) act(api('POST', '/admin/users/' + user.id + '/anonymous')); } }));
-    } else {
-      actions.appendChild(el('button', { text: 'Tước quyền ẩn danh', onclick: function () { if (confirm('Không cho ' + name(user) + ' gửi tin ẩn danh nữa?')) act(api('DELETE', '/admin/users/' + user.id + '/anonymous')); } }));
-    }
-    return el('div', { class: 'row' }, [info, actions]);
+  function pager(meta, go) {
+    const pages = Math.max(1, meta.totalPages);
+    return h('div', { class: 'pager' },
+      h('button', { class: 'btn sm', type: 'button', disabled: meta.page <= 1, onclick: () => go(meta.page - 1) }, icon('left'), 'Trước'),
+      h('span', { class: 'num', text: `Trang ${meta.page} / ${pages} · ${num(meta.total)} mục` }),
+      h('button', { class: 'btn sm', type: 'button', disabled: meta.page >= pages, onclick: () => go(meta.page + 1) }, 'Sau', icon('right')));
   }
 
-  function refresh() {
-    api('GET', '/admin/stats').then(function (res) { renderStats(res.data); }).catch(function () {});
-    var tab = {
-      reports: ['/admin/reports?status=OPEN&page=', reportRow, 'Không có báo cáo nào đang chờ.'],
-      closed: ['/admin/reports?status=CLOSED&page=', reportRow, 'Chưa có báo cáo nào được xử lý.'],
-      users: ['/admin/users?q=' + encodeURIComponent(state.q) + '&page=', userRow, 'Không tìm thấy người dùng.'],
-      audit: ['/admin/audit?page=', auditRow, 'Nhật ký trống.']
-    }[state.tab];
-    api('GET', tab[0] + state.page).then(function (res) {
-      var rows = res.data.map(tab[1]);
-      $('list').replaceChildren.apply($('list'), rows.length ? rows : [el('div', { class: 'empty', text: tab[2] })]);
-      var meta = res.meta;
-      $('pager').replaceChildren(
-        el('button', Object.assign({ text: 'Trước', onclick: function () { state.page--; refresh(); } }, meta.page <= 1 ? { disabled: '' } : {})),
-        el('span', { text: 'Trang ' + meta.page + ' / ' + Math.max(1, meta.totalPages) + ' · ' + meta.total + ' mục' }),
-        el('button', Object.assign({ text: 'Sau', onclick: function () { state.page++; refresh(); } }, meta.page >= meta.totalPages ? { disabled: '' } : {}))
-      );
-    }).catch(function (error) { $('appError').textContent = error.message; });
+  // ---------- Nhật ký ----------
+  function buildAudit(v, main) {
+    let page = Math.max(1, parseInt(v.params.page, 10) || 1);
+    let run = 0;
+    const host = h('div', { class: 'card' });
+    main.append(pageHead('Nhật ký', 'Mọi thao tác của quản trị viên: ai làm gì, với ai, vì sao. Mới nhất trước.', spinBtn('Làm mới', 'refresh', () => load())), host);
+
+    function target(a) {
+      if (a.targetUser) return h('div', { class: 'person' }, avatar(a.targetUser, 28), h('div', null, h('b', { text: nameOf(a.targetUser) }), h('span', { class: 'sub', text: handleOf(a.targetUser) })));
+      if (a.targetType === 'USER') return h('div', null, 'Người dùng', h('div', { class: 'faint mono', text: '#' + shortId(a.targetId) + ' · tài khoản không còn' }));
+      if (a.targetType === 'CONVERSATION') return h('div', null, 'Cuộc trò chuyện', h('div', { class: 'faint mono', text: '#' + shortId(a.targetId) }));
+      return h('div', null, TYPES[a.targetType] || a.targetType, h('div', { class: 'faint mono', text: '#' + shortId(a.targetId) }));
+    }
+
+    function paint(res) {
+      if (!res.data.length) { host.replaceChildren(emptyState('clock', 'Nhật ký trống', 'Các thao tác của quản trị viên sẽ được ghi ở đây.')); return; }
+      const body = []; let day = null;
+      res.data.forEach((a) => {
+        const d = dayLabel(a.createdAt);
+        if (d !== day) { day = d; body.push(h('tr', { class: 'dayrow' }, h('td', { colspan: '5', text: d }))); }
+        const m = AUDIT[a.action] || [a.action, '', 'info'];
+        body.push(h('tr', { class: a.action === 'VIEW_IDENTITY' ? 'sens' : '' },
+          h('td', { class: 'num', style: 'white-space:nowrap' }, h('time', { datetime: new Date(a.createdAt).toISOString(), title: fmtDate(a.createdAt), text: pad(new Date(a.createdAt).getHours()) + ':' + pad(new Date(a.createdAt).getMinutes()) }), h('div', { class: 'faint', style: 'font-size:12px', text: rel(a.createdAt) })),
+          h('td', null, a.actor ? person(a.actor) : h('span', { class: 'faint', text: actorOf(null) })),
+          h('td', null, chip(m[1], m[0], m[2])),
+          h('td', null, target(a)),
+          h('td', { class: 'wrap', text: a.reason || '' }, a.reason ? null : h('span', { class: 'faint', text: '—' }))));
+      });
+      host.replaceChildren(h('div', { class: 'tblwrap' }, h('table', { class: 'tbl compact' }, h('caption', { class: 'sr', text: 'Nhật ký thao tác quản trị' }),
+        h('thead', null, h('tr', null, ['Lúc', 'Người thực hiện', 'Hành động', 'Đối tượng', 'Lý do'].map((t) => h('th', { scope: 'col', text: t })))), h('tbody', null, body))),
+        pager(res.meta, (p) => { page = p; replaceParams(v, { page: p > 1 ? String(p) : '' }); load(); }));
+    }
+
+    async function load() {
+      const my = ++run;
+      host.replaceChildren(skeleton(8));
+      try {
+        const res = await api('GET', `/admin/audit?page=${page}&limit=30`);
+        if (my !== run || view !== v) return;
+        if (!res.data.length && page > 1) { page = 1; return load(); }
+        paint(res);
+      } catch (e) { if (my === run && !isSession(e)) host.replaceChildren(errorState(e, load)); }
+    }
+    load();
   }
 
-  if (token) showApp('');
+  // ---------- Đăng nhập, 2FA, đăng xuất ----------
+  const loginMsg = (text, kind) => {
+    $('loginMsg').replaceChildren(text ? h('div', { class: 'notice' + (kind === 'err' ? ' err' : ''), role: kind === 'err' ? 'alert' : 'status' }, icon(kind === 'err' ? 'alert' : 'info'), h('span', { text })) : '');
+  };
+  let challenge = null; let resendAt = 0; let resendTimer = null;
+
+  function showStep(step) {
+    $('credsForm').hidden = step !== 'creds'; $('codeForm').hidden = step !== 'code';
+    (step === 'creds' ? ($('email').value ? $('password') : $('email')) : $('code')).focus();
+  }
+  function showLogin(msg, kind) {
+    $('app').hidden = true; $('login').hidden = false;
+    challenge = null; showStep('creds'); loginMsg(msg, kind);
+  }
+  function signOut(why) {
+    token = null; me = null; stats = null; challenge = null;
+    sessionStorage.removeItem('adminToken'); sessionStorage.removeItem('adminMe');
+    revealed.clear(); Object.values(queues).forEach((q) => { q.items = []; q.state = 'idle'; q.at = 0; q.run++; });
+    document.querySelectorAll('dialog.dlg').forEach((d) => d.close());
+    $('toasts').replaceChildren(); view = null; $('main').replaceChildren(); document.title = 'Quản trị · Clover';
+    showLogin(why === 'expired' ? 'Phiên đăng nhập đã hết hạn. Đăng nhập lại để tiếp tục, bạn sẽ quay về đúng trang đang xem.'
+      : why === 'forbidden' ? 'Tài khoản này không còn quyền quản trị.' : '', why ? 'err' : '');
+  }
+  function enterApp(data) {
+    if (!data.user || data.user.role !== 'ADMIN') {
+      showLogin('Tài khoản này không có quyền quản trị. Hãy đăng nhập bằng tài khoản quản trị viên.', 'err');
+      return;
+    }
+    token = data.accessToken; me = { id: data.user.id, name: data.user.displayName || data.user.username || data.user.email, username: data.user.username };
+    sessionStorage.setItem('adminToken', token); sessionStorage.setItem('adminMe', JSON.stringify(me));
+    $('password').value = ''; $('code').value = ''; challenge = null; loginMsg('');
+    showApp(); route();
+  }
+  function showApp() {
+    $('login').hidden = true; $('app').hidden = false;
+    $('meName').textContent = (me && me.name) || 'Quản trị viên';
+    $('meAv').replaceChildren(avatar(me ? { displayName: me.name, username: me.username } : null, 32));
+    refreshStats();
+  }
+  const busy = (btn, on, label) => { btn.disabled = on; btn.textContent = on ? 'Đang xử lý…' : label; };
+  const maskEmail = (e) => { const [u, d] = String(e || '').split('@'); return d ? u.slice(0, 2) + '***@' + d : 'email của bạn'; };
+
+  $('credsForm').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); loginMsg('');
+    const email = $('email').value.trim(); const password = $('password').value;
+    if (!email || !password) { loginMsg('Nhập email và mật khẩu.', 'err'); return; }
+    busy($('credsBtn'), true);
+    try {
+      const res = await api('POST', '/auth/login', { email, password }, { anon: true });
+      if (res.data && res.data.twoFactorRequired) {
+        challenge = res.data.challengeToken;
+        $('codeLead').textContent = `Chúng tôi đã gửi mã 6 số tới ${maskEmail(res.data.email || email)}. Mã có hiệu lực trong 10 phút.`;
+        $('password').value = ''; startResendCooldown(); showStep('code');
+      } else enterApp(res.data);
+    } catch (e) { loginMsg(e.message, 'err'); }
+    busy($('credsBtn'), false, 'Đăng nhập');
+  });
+
+  function startResendCooldown() {
+    resendAt = Date.now() + 30000; clearInterval(resendTimer);
+    const tick = () => {
+      const left = Math.ceil((resendAt - Date.now()) / 1000);
+      $('resend').disabled = left > 0; $('resend').textContent = left > 0 ? `Gửi lại mã (${left}s)` : 'Gửi lại mã';
+      if (left <= 0) clearInterval(resendTimer);
+    };
+    tick(); resendTimer = setInterval(tick, 1000);
+  }
+  let verifying = false;
+  async function verifyCode() {
+    const code = $('code').value.replace(/\D/g, '');
+    if (verifying) return;
+    if (code.length !== 6) { loginMsg('Mã gồm đúng 6 chữ số.', 'err'); return; }
+    verifying = true; busy($('codeBtn'), true); loginMsg('');
+    try {
+      const res = await api('POST', '/auth/2fa/verify', { challengeToken: challenge, code }, { anon: true });
+      enterApp(res.data);
+    } catch (e) {
+      if (e.code === 'TWO_FACTOR_EXPIRED') { showLogin(e.message || 'Phiên xác minh đã hết hạn. Đăng nhập lại.', 'err'); }
+      else { loginMsg(e.message, 'err'); $('code').select(); }
+    }
+    verifying = false; busy($('codeBtn'), false, 'Xác minh và đăng nhập');
+  }
+  $('codeForm').addEventListener('submit', (ev) => { ev.preventDefault(); verifyCode(); });
+  $('code').addEventListener('input', () => { $('code').value = $('code').value.replace(/\D/g, '').slice(0, 6); if ($('code').value.length === 6) verifyCode(); });
+  $('resend').addEventListener('click', async () => {
+    loginMsg('');
+    try { await api('POST', '/auth/2fa/resend', { challengeToken: challenge }, { anon: true }); loginMsg('Đã gửi mã mới. Kiểm tra email của bạn.'); startResendCooldown(); }
+    catch (e) { if (e.code === 'TWO_FACTOR_EXPIRED') showLogin(e.message, 'err'); else loginMsg(e.message, 'err'); }
+  });
+  $('backToCreds').addEventListener('click', () => { challenge = null; loginMsg(''); showStep('creds'); });
+  $('togglePw').addEventListener('click', () => {
+    const show = $('password').type === 'password';
+    $('password').type = show ? 'text' : 'password';
+    $('togglePw').setAttribute('aria-pressed', String(show)); $('togglePw').setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+    $('togglePw').replaceChildren(icon(show ? 'eye-off' : 'eye'));
+  });
+  $('logout').addEventListener('click', () => { history.replaceState(null, '', '#/'); signOut(); });
+  $('skip').addEventListener('click', (ev) => { ev.preventDefault(); $('main').focus(); });
+
+  fillIcons(document);
+  $('togglePw').replaceChildren(icon('eye'));
+  if (token) { showApp(); route(); } else { $('login').hidden = false; $('email').focus(); }
 })();
 </script>
 </body>

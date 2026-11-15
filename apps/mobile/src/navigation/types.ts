@@ -32,7 +32,8 @@ export type AuthStackParamList = {
 
 export type MainTabParamList = {
   Create: undefined;
-  Home: undefined;
+  /** `pane` picks the feed or Reels (set by the desktop side navigation). */
+  Home: { pane?: 'feed' | 'reels' } | undefined;
   Messages: undefined;
   Profile: undefined;
   /** `query` pre-fills the search box (used when a hashtag is tapped). */
@@ -88,7 +89,7 @@ export type MainStackParamList = {
   StoryReactions: {
     storyId: string;
   };
-  Tabs: { params?: { query?: string }; screen: keyof MainTabParamList } | undefined;
+  Tabs: { params?: { pane?: 'feed' | 'reels'; query?: string }; screen: keyof MainTabParamList } | undefined;
   UserProfile: {
     userId: string;
   };

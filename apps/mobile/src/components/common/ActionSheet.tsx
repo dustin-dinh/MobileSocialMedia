@@ -1,10 +1,15 @@
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Animated, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { clayColors } from '../../theme/colors';
-import { clayRadii } from '../../theme/spacing';
+import { isHovered, useLayout } from '../../theme/layout';
+import { clayDimensions, clayRadii, claySpacing } from '../../theme/spacing';
 import { ClayIcon } from '../icons/ClayIcon';
 import { ClaySurface } from '../ui/ClaySurface';
 import { ClayText } from '../ui/ClayText';
+import { useArrival } from '../ui/useArrival';
+import { themed } from '../../theme/themed';
 
 export type ActionSheetOption = {
   description?: string;
@@ -16,6 +21,8 @@ export type ActionSheetOption = {
 };
 
 type ActionSheetProps = {
+  /** Content between the title and the rows (the reactions of a message). */
+  header?: ReactNode;
   onClose: () => void;
   options: ActionSheetOption[];
   title: string;
@@ -23,143 +30,185 @@ type ActionSheetProps = {
 };
 
 /**
- * Bottom sheet with a list of actions, in the same clay style as the post
- * options menu. The sheet closes itself before running the chosen action.
+ * A list of actions: a bottom sheet on phones (drag handle, title, rows, clear
+ * of the home indicator), a centred dialog with a close button on desktop web.
+ * It rises into place while the scrim fades in, and closes itself before
+ * running the chosen action.
  */
-export function ActionSheet({ onClose, options, title, visible }: ActionSheetProps) {
+export function ActionSheet({ header, onClose, options, title, visible }: ActionSheetProps) {
+  const { dialogOverlay, dialogSheet } = useLayout();
+  const insets = useSafeAreaInsets();
+  const arrival = useArrival(visible, dialogSheet ? 12 : 40);
+
   return (
     <Modal animationType="fade" onRequestClose={onClose} transparent visible={visible}>
       <Pressable
         accessibilityLabel="Đóng bảng lựa chọn"
         accessibilityRole="button"
         onPress={onClose}
-        style={styles.overlay}
+        style={[styles.overlay, dialogOverlay]}
       >
-        <Pressable
-          accessibilityLabel={title}
-          onPress={() => {
-            // Taps inside the sheet must not dismiss it.
-          }}
-          style={styles.sheetWrap}
-        >
-          <ClaySurface variant="modal" style={styles.sheet}>
-            <View style={styles.handleWrap}>
-              <View style={styles.handle} />
-            </View>
+        <Animated.View style={[styles.sheetWrap, dialogSheet, arrival]}>
+          <Pressable
+            accessibilityLabel={title}
+            onPress={() => {
+              // Taps inside the sheet must not dismiss it.
+            }}
+            style={[styles.sheetWrap, dialogSheet]}
+          >
+            <ClaySurface variant="modal" style={[styles.sheet, dialogSheet && styles.sheetDialog]}>
+              {/* The drag handle belongs to the phone sheet; a desktop dialog has a close button. */}
+              {dialogSheet ? null : (
+                <View style={styles.handleWrap}>
+                  <View style={styles.handle} />
+                </View>
+              )}
 
-            <View style={styles.header}>
-              <ClayText variant="heading" style={styles.headerTitle}>
-                {title}
-              </ClayText>
-            </View>
-
-            <View style={styles.list}>
-              {options.map((item) => {
-                const color = item.destructive ? clayColors.error : clayColors.text;
-
-                return (
+              <View style={[styles.header, dialogSheet && styles.headerDialog]}>
+                <ClayText level={2} numberOfLines={2} variant="heading" style={styles.headerTitle}>
+                  {title}
+                </ClayText>
+                {dialogSheet ? (
                   <Pressable
-                    accessibilityLabel={item.label}
+                    accessibilityLabel="Đóng"
                     accessibilityRole="button"
-                    key={item.key}
-                    onPress={() => {
-                      onClose();
-                      item.onPress();
-                    }}
-                    style={({ pressed }) => [styles.optionRow, pressed && styles.optionRowPressed]}
+                    onPress={onClose}
+                    style={(state) => [styles.close, (state.pressed || isHovered(state)) && styles.rowActive]}
                   >
-                    <View style={styles.iconSlot}>
-                      <ClayIcon
-                        color={color}
-                        name={item.icon}
-                        size={20}
-                        weight={item.destructive ? 'bold' : 'regular'}
-                      />
-                    </View>
-                    <View style={styles.optionContent}>
-                      <ClayText variant="body" style={[styles.optionLabel, { color }]}>
-                        {item.label}
-                      </ClayText>
-                      {item.description ? (
-                        <ClayText variant="caption" style={styles.optionDescription}>
-                          {item.description}
-                        </ClayText>
-                      ) : null}
-                    </View>
+                    <ClayIcon color={clayColors.textSecondary} name="X" size={20} />
                   </Pressable>
-                );
-              })}
-            </View>
-          </ClaySurface>
-        </Pressable>
+                ) : null}
+              </View>
+
+              {header}
+
+              <View
+                style={[
+                  styles.list,
+                  { paddingBottom: dialogSheet ? claySpacing.md : insets.bottom + claySpacing.base },
+                ]}
+              >
+                {options.map((item) => {
+                  const color = item.destructive ? clayColors.error : clayColors.text;
+
+                  return (
+                    <Pressable
+                      accessibilityLabel={item.label}
+                      accessibilityRole="button"
+                      key={item.key}
+                      onPress={() => {
+                        onClose();
+                        item.onPress();
+                      }}
+                      style={(state) => [
+                        styles.optionRow,
+                        (state.pressed || isHovered(state)) && styles.rowActive,
+                      ]}
+                    >
+                      <View style={styles.iconSlot}>
+                        <ClayIcon color={color} name={item.icon} size={20} />
+                      </View>
+                      <View style={styles.optionContent}>
+                        <ClayText variant="body" weight="medium" style={{ color }}>
+                          {item.label}
+                        </ClayText>
+                        {item.description ? (
+                          <ClayText variant="caption" weight="regular" style={styles.optionDescription}>
+                            {item.description}
+                          </ClayText>
+                        ) : null}
+                      </View>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </ClaySurface>
+          </Pressable>
+        </Animated.View>
       </Pressable>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
+  close: {
+    alignItems: 'center',
+    borderRadius: clayRadii.pill,
+    height: clayDimensions.minTouchTarget,
+    justifyContent: 'center',
+    marginRight: -claySpacing.md,
+    width: clayDimensions.minTouchTarget,
+  },
   handle: {
-    backgroundColor: clayColors.border,
+    backgroundColor: clayColors.control,
     borderRadius: clayRadii.pill,
     height: 4,
     width: 36,
   },
   handleWrap: {
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingBottom: claySpacing.sm,
+    paddingTop: claySpacing.md,
   },
   header: {
-    marginBottom: 12,
-    paddingHorizontal: 20,
+    alignItems: 'center',
+    flexDirection: 'row',
+    minHeight: clayDimensions.minTouchTarget,
+    paddingHorizontal: claySpacing.lg,
+  },
+  headerDialog: {
+    borderBottomColor: clayColors.rule,
+    borderBottomWidth: 1,
+    minHeight: 60,
   },
   headerTitle: {
-    color: clayColors.text,
+    flex: 1,
   },
   // One fixed, unboxed icon slot so every label starts on the same edge.
   iconSlot: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 16,
     width: 24,
   },
   list: {
-    paddingBottom: 24,
-    paddingHorizontal: 14,
+    paddingHorizontal: claySpacing.sm,
+    paddingTop: claySpacing.xs,
   },
   optionContent: {
     flex: 1,
   },
   optionDescription: {
-    color: clayColors.caption,
     marginTop: 2,
-  },
-  optionLabel: {
-    fontSize: 15,
   },
   optionRow: {
     alignItems: 'center',
     borderRadius: clayRadii.control,
     flexDirection: 'row',
-    marginBottom: 6,
-    minHeight: 56,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  optionRowPressed: {
-    backgroundColor: clayColors.surfaceWell,
+    gap: claySpacing.base,
+    minHeight: 52,
+    paddingHorizontal: claySpacing.md,
+    paddingVertical: claySpacing.sm,
   },
   overlay: {
-    backgroundColor: 'rgba(20, 12, 16, 0.45)',
+    backgroundColor: clayColors.scrim,
     flex: 1,
     justifyContent: 'flex-end',
+  },
+  rowActive: {
+    backgroundColor: clayColors.surfaceWell,
   },
   sheet: {
     borderBottomLeftRadius: 0,
     borderBottomRightRadius: 0,
+    borderBottomWidth: 0,
     borderTopLeftRadius: clayRadii.modal,
     borderTopRightRadius: clayRadii.modal,
+  },
+  sheetDialog: {
+    borderBottomWidth: 1,
+    borderRadius: clayRadii.dialog,
   },
   sheetWrap: {
     width: '100%',
   },
-});
+}));

@@ -146,7 +146,7 @@ export class NotificationsService {
 
         await this.pushToUser(
             notification.recipientId,
-            'MobileSocialMedia',
+            'Clover',
             `${name} ${PUSH_VERBS[notification.type] ?? ''}`.trim(),
             {
                 type: notification.type,

@@ -5,6 +5,7 @@ import { ScreenHeader } from '../../../components/common/ScreenHeader';
 import { showToast } from '../../../components/common/toast';
 import { useAppNavigation } from '../../../navigation/useAppNavigation';
 import { clayColors } from '../../../theme/colors';
+import { useLayout } from '../../../theme/layout';
 import { clayDimensions, claySpacing } from '../../../theme/spacing';
 import { useAuthSession } from '../../auth/authSession';
 import { AuthTextInput } from '../../auth/components/AuthTextInput';
@@ -13,12 +14,17 @@ import { PrimaryButton } from '../../auth/components/PrimaryButton';
 import { useAuthSubmission } from '../../auth/hooks/useAuthSubmission';
 import { validateNewPassword } from '../../auth/validation';
 import { accountService } from '../accountService';
+import { SettingsLayout } from '../components/SettingsLayout';
+import { SettingsCard, StatusCard } from '../components/SettingsBits';
+import { themed } from '../../../theme/themed';
 
 type Fields = 'confirmPassword' | 'currentPassword' | 'password';
 
 /** Change the password, or set the first one on a Google-only account. */
 export function ChangePasswordScreen() {
   const navigation = useAppNavigation();
+  // Desktop web: Enter in any field sends the form (phones keep the keyboard's own return key).
+  const { isDesktop } = useLayout();
   const { replaceAccessToken, updateUser, user } = useAuthSession();
   // Google-only accounts have no current password to ask for.
   const hasPassword = user?.hasPassword !== false;
@@ -74,77 +80,98 @@ export function ChangePasswordScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      <ScreenHeader
-        onBack={navigation.back}
-        title={hasPassword ? 'Đổi mật khẩu' : 'Đặt mật khẩu'}
-      />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.flex}
-      >
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          {hasPassword ? (
-            <AuthTextInput
-              accessibilityLabel="Mật khẩu hiện tại"
-              autoCapitalize="none"
-              autoComplete="current-password"
-              editable={!isSubmitting}
-              error={errors.currentPassword}
-              label="Mật khẩu hiện tại"
-              onChangeText={(value) => updateField('currentPassword', value)}
-              password
-              value={values.currentPassword}
+    <SettingsLayout active="password">
+      <View style={styles.container}>
+        <ScreenHeader
+          onBack={navigation.back}
+          title={hasPassword ? 'Đổi mật khẩu' : 'Đặt mật khẩu'}
+        />
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.flex}
+        >
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            <StatusCard
+              icon="LockKey"
+              text={
+                hasPassword
+                  ? 'Đổi mật khẩu sẽ đăng xuất tài khoản này khỏi các thiết bị khác. Thiết bị này vẫn giữ đăng nhập.'
+                  : 'Tài khoản của bạn đăng nhập bằng Google. Đặt mật khẩu để có thể đăng nhập bằng email.'
+              }
+              title="Giữ tài khoản an toàn"
+              tone="primary"
             />
-          ) : null}
-          <AuthTextInput
-            accessibilityLabel="Mật khẩu mới"
-            autoCapitalize="none"
-            autoComplete="new-password"
-            editable={!isSubmitting}
-            error={errors.password}
-            label="Mật khẩu mới"
-            onChangeText={(value) => updateField('password', value)}
-            hint="Ít nhất 8 ký tự."
-            password
-            value={values.password}
-          />
-          <AuthTextInput
-            accessibilityLabel="Nhập lại mật khẩu mới"
-            autoCapitalize="none"
-            autoComplete="new-password"
-            editable={!isSubmitting}
-            error={errors.confirmPassword}
-            label="Nhập lại mật khẩu mới"
-            onChangeText={(value) => updateField('confirmPassword', value)}
-            onSubmitEditing={handleSubmit}
-            password
-            value={values.confirmPassword}
-          />
-          <FormMessage message={submissionMessage} tone={submissionTone} />
-          <PrimaryButton
-            accessibilityLabel="Lưu mật khẩu mới"
-            disabled={isSubmitting}
-            isLoading={isSubmitting}
-            label="Lưu mật khẩu"
-            onPress={handleSubmit}
-          />
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+            <SettingsCard style={styles.form}>
+            {hasPassword ? (
+              <AuthTextInput
+                accessibilityLabel="Mật khẩu hiện tại"
+                autoCapitalize="none"
+                autoComplete="current-password"
+                editable={!isSubmitting}
+                error={errors.currentPassword}
+                label="Mật khẩu hiện tại"
+                onChangeText={(value) => updateField('currentPassword', value)}
+                onSubmitEditing={isDesktop ? handleSubmit : undefined}
+                password
+                value={values.currentPassword}
+              />
+            ) : null}
+            <AuthTextInput
+              accessibilityLabel="Mật khẩu mới"
+              autoCapitalize="none"
+              autoComplete="new-password"
+              editable={!isSubmitting}
+              error={errors.password}
+              label="Mật khẩu mới"
+              onChangeText={(value) => updateField('password', value)}
+              onSubmitEditing={isDesktop ? handleSubmit : undefined}
+              hint="Ít nhất 8 ký tự."
+              password
+              value={values.password}
+            />
+            <AuthTextInput
+              accessibilityLabel="Nhập lại mật khẩu mới"
+              autoCapitalize="none"
+              autoComplete="new-password"
+              editable={!isSubmitting}
+              error={errors.confirmPassword}
+              label="Nhập lại mật khẩu mới"
+              onChangeText={(value) => updateField('confirmPassword', value)}
+              onSubmitEditing={handleSubmit}
+              password
+              value={values.confirmPassword}
+            />
+            <FormMessage message={submissionMessage} tone={submissionTone} />
+            <PrimaryButton
+              accessibilityLabel="Lưu mật khẩu mới"
+              disabled={isSubmitting}
+              isLoading={isSubmitting}
+              label="Lưu mật khẩu"
+              onPress={handleSubmit}
+            />
+            </SettingsCard>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </View>
+    </SettingsLayout>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     backgroundColor: clayColors.canvas,
     flex: 1,
   },
   content: {
+    gap: claySpacing.base,
+    paddingBottom: claySpacing.xxl,
     paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: claySpacing.xl,
+    paddingTop: claySpacing.base,
   },
   flex: {
     flex: 1,
   },
-});
+  form: {
+    paddingBottom: claySpacing.base,
+  },
+}));

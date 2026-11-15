@@ -1,7 +1,6 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -18,13 +17,16 @@ import { ClayText } from '../../../components/ui/ClayText';
 import type { MainStackParamList } from '../../../navigation/types';
 import { ApiError } from '../../../services/apiError';
 import { clayColors } from '../../../theme/colors';
+import { isHovered, useLayout } from '../../../theme/layout';
 import { clayDimensions, claySpacing } from '../../../theme/spacing';
 import { tabularNums } from '../../../theme/typography';
 import { CommentThread } from '../../comment/components/CommentThread';
 import { PostCard } from '../components/PostCard';
+import { PostSkeleton } from '../components/PostSkeleton';
 import { feedEvents } from '../feedEvents';
 import { feedService } from '../services/feedService';
 import type { Post } from '../types';
+import { themed } from '../../../theme/themed';
 
 type PostDetailScreenProps = NativeStackScreenProps<MainStackParamList, 'PostDetail'>;
 
@@ -113,13 +115,16 @@ export function PostDetailScreen({ navigation, route }: PostDetailScreenProps) {
       ) : error === 'network' && !post ? (
         <LoadError onRetry={loadPost} />
       ) : !post ? (
-        <ActivityIndicator color={clayColors.caption} size="large" style={styles.flex} />
+        <View style={styles.flex}>
+          <PostSkeleton />
+        </View>
       ) : (
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.flex}
         >
           <CommentThread
+            asPage
             bottomInset={Math.max(insets.bottom, 12)}
             focusCommentId={commentId}
             header={
@@ -148,7 +153,10 @@ export function PostDetailScreen({ navigation, route }: PostDetailScreenProps) {
                       accessibilityHint="Xem danh sách người đã thích"
                       accessibilityRole="button"
                       onPress={() => navigation.push('PostLikes', { postId })}
-                      style={({ pressed }) => [styles.likesRow, pressed && styles.pressed]}
+                      style={(state) => [
+                        styles.likesRow,
+                        (state.pressed || isHovered(state)) && styles.pressed,
+                      ]}
                     >
                       <ClayText style={[styles.likesText, tabularNums]} variant="body">
                         {post.likesCount} lượt thích
@@ -175,7 +183,7 @@ export function PostDetailScreen({ navigation, route }: PostDetailScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   commentsHeading: {
     alignItems: 'baseline',
     flexDirection: 'row',
@@ -213,4 +221,4 @@ const styles = StyleSheet.create({
   section: {
     backgroundColor: clayColors.surface,
   },
-});
+}));

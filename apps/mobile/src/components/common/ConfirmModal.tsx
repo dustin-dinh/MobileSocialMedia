@@ -1,12 +1,14 @@
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Animated, Modal, Pressable, StyleSheet, View } from 'react-native';
 
 import { clayColors } from '../../theme/colors';
-import { clayDimensions } from '../../theme/spacing';
+import { claySpacing } from '../../theme/spacing';
 import { ClayIcon } from '../icons/ClayIcon';
 import { ClayButton } from '../ui/ClayButton';
 import { ClaySurface } from '../ui/ClaySurface';
 import { ClayText } from '../ui/ClayText';
+import { useArrival } from '../ui/useArrival';
 import { ToastHost } from './toast';
+import { themed } from '../../theme/themed';
 
 export type ConfirmModalProps = {
   cancelLabel?: string;
@@ -24,8 +26,9 @@ export type ConfirmModalProps = {
 };
 
 /**
- * Clay confirmation pop-up shared by every destructive or irreversible action
- * (delete comment, sign out, block, delete account...).
+ * Confirmation dialog shared by every destructive or irreversible action
+ * (delete comment, sign out, block, delete account...): a mark in a tinted
+ * circle, the question, what it means, then cancel and confirm side by side.
  */
 export function ConfirmModal({
   cancelLabel = 'Huỷ',
@@ -39,7 +42,7 @@ export function ConfirmModal({
   title,
   visible,
 }: ConfirmModalProps) {
-  const accent = destructive ? clayColors.error : clayColors.primary;
+  const arrival = useArrival(visible, 12);
 
   return (
     <Modal
@@ -55,101 +58,108 @@ export function ConfirmModal({
         onPress={onCancel}
         style={styles.overlay}
       >
-        <Pressable
-          accessibilityLabel={title}
-          onPress={() => {
-            // Taps inside the dialog must not dismiss it.
-          }}
-          style={styles.dialogWrap}
-        >
-          <ClaySurface variant="dialog" style={styles.dialog}>
-            <View style={styles.icon}>
-              <ClayIcon color={accent} name={icon} size={24} />
-            </View>
-
-            <ClayText variant="heading" style={styles.title}>
-              {title}
-            </ClayText>
-            <ClayText variant="body" style={styles.message}>
-              {message}
-            </ClayText>
-
-            <View style={styles.actions}>
-              <View style={styles.buttonHalf}>
-                <ClayButton
-                  accessibilityLabel={cancelLabel}
-                  disabled={isBusy}
-                  onPress={onCancel}
-                  style={styles.actionButton}
-                  variant="secondary"
-                >
-                  {cancelLabel}
-                </ClayButton>
+        <Animated.View style={[styles.dialogWrap, arrival]}>
+          <Pressable
+            accessibilityLabel={title}
+            onPress={() => {
+              // Taps inside the dialog must not dismiss it.
+            }}
+            style={styles.dialogPress}
+          >
+            <ClaySurface variant="dialog" style={styles.dialog}>
+              <View style={[styles.icon, destructive && styles.iconDestructive]}>
+                <ClayIcon
+                  color={destructive ? clayColors.error : clayColors.primary}
+                  name={icon}
+                  size={24}
+                />
               </View>
-              <View style={styles.buttonHalf}>
-                <ClayButton
-                  accessibilityLabel={confirmLabel}
-                  disabled={isBusy}
-                  isLoading={isBusy}
-                  onPress={onConfirm}
-                  style={[styles.actionButton, destructive ? styles.destructiveButton : undefined]}
-                  variant="primary"
-                >
-                  {confirmLabel}
-                </ClayButton>
+
+              <ClayText level={2} variant="heading" style={styles.title}>
+                {title}
+              </ClayText>
+              <ClayText variant="body" style={styles.message}>
+                {message}
+              </ClayText>
+
+              <View style={styles.actions}>
+                <View style={styles.buttonHalf}>
+                  <ClayButton
+                    accessibilityLabel={cancelLabel}
+                    disabled={isBusy}
+                    onPress={onCancel}
+                    variant="secondary"
+                  >
+                    {cancelLabel}
+                  </ClayButton>
+                </View>
+                <View style={styles.buttonHalf}>
+                  <ClayButton
+                    accessibilityLabel={confirmLabel}
+                    disabled={isBusy}
+                    isLoading={isBusy}
+                    onPress={onConfirm}
+                    variant={destructive ? 'danger' : 'primary'}
+                  >
+                    {confirmLabel}
+                  </ClayButton>
+                </View>
               </View>
-            </View>
-          </ClaySurface>
-        </Pressable>
+            </ClaySurface>
+          </Pressable>
+        </Animated.View>
         <ToastHost bottomOffset={24} />
       </Pressable>
     </Modal>
   );
 }
 
-const styles = StyleSheet.create({
-  actionButton: {
-    minHeight: clayDimensions.minTouchTarget,
-    width: '100%',
-  },
+const styles = themed(() => StyleSheet.create({
   actions: {
     flexDirection: 'row',
-    gap: 12,
-    marginTop: 20,
+    gap: claySpacing.md,
+    marginTop: claySpacing.xl,
     width: '100%',
   },
   buttonHalf: {
     flex: 1,
   },
-  destructiveButton: {
-    backgroundColor: clayColors.error,
-  },
   dialog: {
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 24,
+    padding: claySpacing.xl,
+  },
+  dialogPress: {
+    // The dialog swallows scrim taps; without this the whole of it shows a hand cursor on the web.
+    cursor: 'auto',
   },
   dialogWrap: {
     maxWidth: 400,
     width: '88%',
   },
-  // A plain icon over the title: no tinted disc.
   icon: {
-    marginBottom: 12,
+    alignItems: 'center',
+    backgroundColor: clayColors.primarySoft,
+    borderRadius: 24,
+    height: 48,
+    justifyContent: 'center',
+    marginBottom: claySpacing.base,
+    width: 48,
+  },
+  iconDestructive: {
+    backgroundColor: clayColors.errorBg,
   },
   message: {
-    color: clayColors.caption,
-    marginTop: 8,
+    color: clayColors.textSecondary,
+    marginTop: claySpacing.sm,
     textAlign: 'center',
   },
   overlay: {
     alignItems: 'center',
-    backgroundColor: 'rgba(20, 12, 16, 0.45)',
+    backgroundColor: clayColors.scrim,
     flex: 1,
     justifyContent: 'center',
   },
   title: {
-    color: clayColors.text,
     textAlign: 'center',
   },
-});
+}));

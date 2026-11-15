@@ -1,6 +1,6 @@
 # Backend API
 
-NestJS, Prisma, and Supabase PostgreSQL configuration for the Mobile Social Network MVP.
+NestJS, Prisma, and Supabase PostgreSQL configuration for the Clover.
 
 ## Local setup
 

@@ -4,6 +4,7 @@ import { clayColors } from '../../theme/colors';
 import { claySpacing } from '../../theme/spacing';
 import { ClayButton } from '../ui/ClayButton';
 import { ClayText } from '../ui/ClayText';
+import { themed } from '../../theme/themed';
 
 type ListFooterProps = {
   /** Shown once every page has been loaded. Omit to show nothing at the end. */
@@ -66,10 +67,13 @@ export function ListFooter({
   return null;
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
     alignItems: 'center',
-    gap: claySpacing.sm,
+    gap: claySpacing.md,
+    // The spinner and the end note take the same room, so the list does not jump between them.
+    minHeight: 72,
+    justifyContent: 'center',
     paddingHorizontal: claySpacing.xl,
     paddingVertical: claySpacing.xl,
   },
@@ -77,4 +81,4 @@ const styles = StyleSheet.create({
     color: clayColors.caption,
     textAlign: 'center',
   },
-});
+}));

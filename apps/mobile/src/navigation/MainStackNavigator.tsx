@@ -28,7 +28,7 @@ const Stack = createNativeStackNavigator<MainStackParamList>();
 /**
  * The signed-in app: the tab bar plus every screen that opens on top of it
  * (other profiles, a post, settings...). The tabs stay the first screen, so
- * the tab bar itself is unchanged.
+ * the tab bar itself is unchanged. Titles name the browser tab on the web build.
  */
 export function MainStackNavigator() {
   return (
@@ -38,30 +38,34 @@ export function MainStackNavigator() {
       screenOptions={{ animation: 'slide_from_right', headerShown: false }}
     >
       <Stack.Screen name="Tabs" component={MainTabNavigator} />
-      <Stack.Screen name="UserProfile" component={UserProfileScreen} />
-      <Stack.Screen name="PostDetail" component={PostDetailScreen} />
-      <Stack.Screen name="PostLikes" component={PostLikesScreen} />
+      <Stack.Screen name="UserProfile" component={UserProfileScreen} options={{ title: 'Trang cá nhân' }} />
+      <Stack.Screen name="PostDetail" component={PostDetailScreen} options={{ title: 'Bài viết' }} />
+      <Stack.Screen name="PostLikes" component={PostLikesScreen} options={{ title: 'Lượt thích' }} />
       <Stack.Screen
         name="ReelViewer"
         component={ReelViewerScreen}
-        options={{ animation: 'fade_from_bottom' }}
+        options={{ animation: 'fade_from_bottom', title: 'Reels' }}
       />
-      <Stack.Screen name="FollowList" component={FollowListScreen} />
-      <Stack.Screen name="FollowRequests" component={FollowRequestsScreen} />
-      <Stack.Screen name="Notifications" component={NotificationsScreen} />
-      <Stack.Screen name="Chat" component={ChatScreen} />
-      <Stack.Screen name="NewMessage" component={NewMessageScreen} />
-      <Stack.Screen name="StoryViewer" component={StoryViewerScreen} options={{ animation: 'fade' }} />
-      <Stack.Screen name="StoryReactions" component={StoryReactionsScreen} />
-      <Stack.Screen name="SavedPosts" component={SavedPostsScreen} />
-      <Stack.Screen name="Settings" component={SettingsScreen} />
-      <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
-      <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} />
-      <Stack.Screen name="MutedUsers" component={MutedUsersScreen} />
-      <Stack.Screen name="AnonymousMessages" component={AnonymousMessagesScreen} />
-      <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
-      <Stack.Screen name="Legal" component={LegalScreen} />
-      <Stack.Screen name="TwoFactor" component={TwoFactorScreen} />
+      <Stack.Screen name="FollowList" component={FollowListScreen} options={{ title: 'Người theo dõi' }} />
+      <Stack.Screen name="FollowRequests" component={FollowRequestsScreen} options={{ title: 'Yêu cầu theo dõi' }} />
+      <Stack.Screen name="Notifications" component={NotificationsScreen} options={{ title: 'Thông báo' }} />
+      <Stack.Screen name="Chat" component={ChatScreen} options={{ title: 'Tin nhắn' }} />
+      <Stack.Screen name="NewMessage" component={NewMessageScreen} options={{ title: 'Tin nhắn mới' }} />
+      <Stack.Screen
+        name="StoryViewer"
+        component={StoryViewerScreen}
+        options={{ animation: 'fade', title: 'Tin' }}
+      />
+      <Stack.Screen name="StoryReactions" component={StoryReactionsScreen} options={{ title: 'Cảm xúc' }} />
+      <Stack.Screen name="SavedPosts" component={SavedPostsScreen} options={{ title: 'Bài viết đã lưu' }} />
+      <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Cài đặt' }} />
+      <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} options={{ title: 'Đổi mật khẩu' }} />
+      <Stack.Screen name="BlockedUsers" component={BlockedUsersScreen} options={{ title: 'Người dùng đã chặn' }} />
+      <Stack.Screen name="MutedUsers" component={MutedUsersScreen} options={{ title: 'Đã tắt tiếng' }} />
+      <Stack.Screen name="AnonymousMessages" component={AnonymousMessagesScreen} options={{ title: 'Tin nhắn ẩn danh' }} />
+      <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} options={{ title: 'Xoá tài khoản' }} />
+      <Stack.Screen name="Legal" component={LegalScreen} options={{ title: 'Điều khoản và chính sách' }} />
+      <Stack.Screen name="TwoFactor" component={TwoFactorScreen} options={{ title: 'Xác thực hai lớp' }} />
     </Stack.Navigator>
   );
 }

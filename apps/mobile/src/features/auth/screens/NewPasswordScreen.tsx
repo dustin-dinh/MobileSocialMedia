@@ -1,6 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useRef, useState } from 'react';
 import { type TextInput } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 
 import type { AuthStackParamList } from '../../../navigation/types';
 import { AuthScreenContainer } from '../components/AuthScreenContainer';
@@ -28,7 +29,7 @@ export function NewPasswordScreen({ navigation, route }: NewPasswordScreenProps)
     password: '',
   });
   const [errors, setErrors] = useState<FieldErrors<keyof NewPasswordFormValues>>({});
-  const confirmInputRef = useRef<TextInput | null>(null);
+  const confirmInputRef = useRef<TextInputInstance | null>(null);
   const { isSubmitting, reset, submit, submissionMessage, submissionTone } = useAuthSubmission();
 
   const updateField = (field: keyof NewPasswordFormValues, value: string) => {
@@ -64,7 +65,9 @@ export function NewPasswordScreen({ navigation, route }: NewPasswordScreenProps)
       back={{ label: 'Nhập mã khác', onPress: () => navigation.navigate('VerifyCode', { email }) }}
       footerActionLabel="Đăng nhập"
       footerPrompt="Đã nhớ mật khẩu?"
+      icon="LockKey"
       onFooterAction={() => navigation.navigate('Login')}
+      step={{ current: 3, total: 3 }}
       subtitle="Mật khẩu mới dùng cho lần đăng nhập sau trên mọi thiết bị."
       title="Mật khẩu mới"
     >
@@ -75,11 +78,11 @@ export function NewPasswordScreen({ navigation, route }: NewPasswordScreenProps)
         autoCorrect={false}
         editable={!isSubmitting}
         error={errors.password}
+        hint="Ít nhất 8 ký tự."
         label="Mật khẩu mới"
         onChangeText={(value) => updateField('password', value)}
         onSubmitEditing={() => confirmInputRef.current?.focus()}
         password
-        placeholder="Ít nhất 8 ký tự"
         returnKeyType="next"
         textContentType="newPassword"
         value={values.password}

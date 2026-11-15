@@ -527,7 +527,7 @@ For the recipient of an anonymous conversation, until the sender reveals themsel
 | `POST /admin/reports/:id/identity` `{ reason }` | `reason` 3-500 chars, required (`400` without). Returns the snapshot `{ conversationId, kind, reportedUserId, anonymous, messages, author }` (`author` = real identity with `bannedAt`, `anonymousSuspendedAt`) and writes a `VIEW_IDENTITY` audit row. `404` for a non-conversation report. |
 | `POST /admin/reports/:id/resolve` `{ action, reason? }` | `REMOVE_CONTENT` on a comment now hides it (`Comment.removedAt`) instead of deleting it. Optional `reason` (≤ 500) goes to the audit log; without it the row records `Báo cáo: <reason>`. |
 | `POST /admin/comments/:id/restore` `{ reason? }` | Clears `removedAt`. `404` when the comment is not removed. |
-| `GET /admin/audit?page=&limit=` | Newest first: `{ id, actorId, actor, action, targetType, targetId, reason, createdAt }`. |
+| `GET /admin/audit?page=&limit=` | Newest first: `{ id, actorId, actor, action, targetType, targetId, reason, createdAt, targetUser }`. `targetUser` (added 2026-11-14) is `{ id, username, displayName, avatarUrl }` when `targetType` is `USER` and the account row still exists, otherwise `null`; conversation targets are never resolved to a person here. |
 | `POST`/`DELETE /admin/users/:id/ban`, `DELETE /admin/users/:id/age-lock`, `POST`/`DELETE /admin/users/:id/anonymous` | Accept an optional body `{ reason? }`; each writes an audit row. |
 | `GET /admin/users` | Adds `deletedAt`. `GET /admin/stats` `users` / `newUsers` leave deleted accounts out. |
 
@@ -595,3 +595,34 @@ Links in messages: no API change. The app makes URLs tappable and warns on suspi
 - **Dead tokens.** The Expo ticket for each message is read; a token whose ticket says `DeviceNotRegistered` is deleted. Receipts (`/push/getReceipts`) are not read yet.
 - **`EXPO_PUSH_URL`** (optional server env var, default `https://exp.host/--/api/v2/push/send`): only for tests against a fake push server (`apps/api/scripts/push-smoke.cjs`).
 - **Paging** (already supported, now used by the app): `GET /notifications?page=&limit=` (limit ≤ 50) returns `meta: { page, limit, total, unreadCount, totalPages }`, where `total` and `unreadCount` cover every page; `GET /users/search?q=&page=&limit=` returns `meta: { page, limit, total, totalPages }`. The app asks for 20 per page and loads the next page while scrolling.
+
+## Message actions added on 2026-11-15
+
+Migration `20261115090000_message_actions` (additive). All endpoints are under `/conversations`, need a signed-in member of the conversation (`404` otherwise). A `:messageId` that is not in that conversation, that the caller deleted for themselves, or that is older than the caller's "delete conversation" → `404`.
+
+**Message object** (message list, conversation `lastMessage`, `message:new`, and the responses below) gains:
+
+- `recalled: boolean`. A recalled message has `content: null`, `imageUrl: null`, `recalled: true`, `deleted: false`, `reactions: []`. `deleted` keeps its meaning (the sender deleted their account; `content` is then `"Tin nhắn đã bị xóa"`).
+- `reactions: { type, count }[]`, highest count first; `type` is one of `LIKE | LOVE | HAHA | WOW | SAD | ANGRY`.
+- `myReaction: string | null`: the caller's own reaction.
+
+**Conversation object** gains `muted: boolean` (the caller's own setting).
+
+| Endpoint | Notes |
+|---|---|
+| `PUT /conversations/:id/messages/:messageId/reaction` `{ type }` | Sets or changes the caller's reaction (one per person per message). `400` for an unknown `type` or a recalled message; `403 CONVERSATION_CLOSED` in a closed conversation; `403` when a block exists. → `200 { data: Message }`. |
+| `DELETE /conversations/:id/messages/:messageId/reaction` | Removes it (idempotent). Same refusals. → `200 { data: Message }`. |
+| `POST /conversations/:id/messages/:messageId/recall` | Sender only (`403` otherwise). Clears text and image (the image file is deleted, unless an open report's snapshot references it) and removes the message's reactions, for both people. Idempotent. No time limit. → `{ data: Message }`. |
+| `DELETE /conversations/:id/messages/:messageId` | "Delete for me": hides the message for the caller only. → `200 { data: { id } }`. Cannot be undone. |
+| `DELETE /conversations/:id` | "Delete conversation for me": messages up to now are never returned to the caller again and the conversation is marked read. It leaves the caller's list and unread counts until a newer message exists, then comes back with only the newer messages. The other person is unaffected and not told (no `message:read` event). → `200 { data: { cleared: true } }`. |
+| `PUT /conversations/:id/mute` `{ muted: boolean }` | The caller gets no push for new messages in this conversation while muted; socket events and unread counts are unchanged. → `200 { data: Conversation }`. |
+| `GET /conversations/:id/messages?q=&before=&limit=` | `q` (1-100 characters after trimming, `400` otherwise): only messages whose text contains `q`, case-insensitive (accents must match; `%` and `_` are literal). Newest first, same paging and same response shape. Recalled, deleted-for-me and cleared messages are never returned. |
+| `GET /conversations`, `GET /conversations/unread-count` | `lastMessage` is the newest message the caller can still see; a conversation with no visible message left is not listed. Unread counts ignore messages the caller deleted for themselves or cleared. `lastMessageAt` is still the time of the newest message of the conversation, visible or not. |
+| `GET /conversations/:id/messages` | Leaves out messages the caller deleted for themselves or cleared. |
+
+Socket events (namespace `/notifications`), sent to both people (not to a recipient who declined the request, as for `message:new`):
+
+- `message:reaction` `{ conversationId, messageId, reactions }`: `reactions` is the new `{ type, count }[]`. It carries no user id (anonymous conversations); a client knows its own reaction from the HTTP response, or refetches.
+- `message:recalled` `{ conversationId, messageId }`.
+
+Push: a recalled message's text cannot be pulled back from a push that was already delivered; nothing sent after the recall carries it.

@@ -135,7 +135,8 @@ async function run() {
   // ── trang và quyền ────────────────────────────────────────────────────────
   let r = await fetch(`${BASE}/admin`);
   const html = await r.text();
-  check('admin page served with the new tabs', r.status === 200 && html.includes('data-tab="audit"') && html.includes('data-tab="closed"'), r.status);
+  // The console is a hash-routed page: its four sections are #/overview-style routes.
+  check('admin page served with its four sections', r.status === 200 && ['#/reports', '#/users', '#/audit'].every((route) => html.includes(route)), r.status);
   r = await call('GET', 'admin/audit', a.token);
   check('non-admin gets 403 on /admin/audit', r.status === 403, r);
 

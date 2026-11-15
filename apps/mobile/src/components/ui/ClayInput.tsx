@@ -8,15 +8,20 @@ import {
   StyleProp,
   Platform,
 } from 'react-native';
+import type { TextInputInstance } from 'react-native';
 import { clayColors } from '../../theme/colors';
-import { clayRadii, clayDimensions } from '../../theme/spacing';
+import { clayRadii, clayDimensions, claySpacing } from '../../theme/spacing';
 import { fontFamilies } from '../../theme/typography';
+import { ClayIcon } from '../icons/ClayIcon';
 import { ClayText } from './ClayText';
+import { themed } from '../../theme/themed';
 
 export type ClayInputProps = TextInputProps & {
   label?: string;
+  /** Help under the field; an error replaces it. */
+  helper?: string;
   error?: string;
-  inputRef?: React.RefObject<TextInput | null>;
+  inputRef?: React.RefObject<TextInputInstance | null>;
   leftIcon?: React.ReactNode;
   rightAction?: React.ReactNode;
   containerStyle?: StyleProp<ViewStyle>;
@@ -24,6 +29,7 @@ export type ClayInputProps = TextInputProps & {
 
 export function ClayInput({
   label,
+  helper,
   error,
   inputRef,
   leftIcon,
@@ -50,6 +56,7 @@ export function ClayInput({
           styles.inputShell,
           isFocused && styles.inputShellFocused,
           isInvalid && styles.inputShellInvalid,
+          isInvalid && isFocused && styles.inputShellInvalidFocused,
         ]}
       >
         {leftIcon ? <View style={styles.leftIconWrapper}>{leftIcon}</View> : null}
@@ -73,39 +80,38 @@ export function ClayInput({
       </View>
 
       {error ? (
-        <ClayText variant="caption" style={styles.errorText} accessibilityLiveRegion="polite">
-          {error}
+        // An icon beside the words: colour is not the only sign of an error.
+        <View style={styles.errorRow}>
+          <ClayIcon color={clayColors.error} name="WarningCircle" size={16} />
+          <ClayText variant="caption" style={styles.errorText} accessibilityLiveRegion="polite">
+            {error}
+          </ClayText>
+        </View>
+      ) : helper ? (
+        <ClayText variant="meta" style={styles.helper}>
+          {helper}
         </ClayText>
       ) : null}
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   container: {
-    marginBottom: 16,
+    marginBottom: claySpacing.base,
   },
-  label: {
-    marginBottom: 8,
-    color: clayColors.text,
-    fontFamily: fontFamilies.medium,
-    fontSize: 14,
-  },
-  inputShell: {
+  errorRow: {
+    alignItems: 'flex-start',
     flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: clayColors.surfaceHigh,
-    borderColor: clayColors.control,
-    borderRadius: clayRadii.control,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    minHeight: clayDimensions.minTouchTarget + 6,
-  } as ViewStyle,
-  inputShellFocused: {
-    borderColor: clayColors.primary,
+    gap: 6,
+    marginTop: 6,
   },
-  inputShellInvalid: {
-    borderColor: clayColors.error,
+  errorText: {
+    color: clayColors.error,
+    flex: 1,
+  },
+  helper: {
+    marginTop: 6,
   },
   input: {
     flex: 1,
@@ -115,18 +121,42 @@ const styles = StyleSheet.create({
     minHeight: clayDimensions.minTouchTarget,
     paddingVertical: Platform.OS === 'ios' ? 12 : 8,
   },
+  inputShell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: clayColors.surfaceHigh,
+    borderColor: clayColors.control,
+    borderRadius: clayRadii.control,
+    borderWidth: 1,
+    paddingHorizontal: claySpacing.base,
+    minHeight: 48,
+  } as ViewStyle,
+  // Focus: the edge takes the brand hue and a soft ring of its tint grows around it.
+  inputShellFocused: {
+    borderColor: clayColors.primary,
+    boxShadow: `0px 0px 0px 3px ${clayColors.primaryTrack}`,
+  },
+  inputShellInvalid: {
+    borderColor: clayColors.error,
+  },
+  inputShellInvalidFocused: {
+    boxShadow: `0px 0px 0px 3px ${clayColors.errorBg}`,
+  },
+  label: {
+    marginBottom: claySpacing.sm,
+    color: clayColors.text,
+    fontFamily: fontFamilies.medium,
+    fontSize: 14,
+    lineHeight: 20,
+  },
   leftIconWrapper: {
-    marginRight: 8,
+    marginRight: claySpacing.sm,
     justifyContent: 'center',
     alignItems: 'center',
   },
   rightActionWrapper: {
-    marginLeft: 8,
+    marginLeft: claySpacing.sm,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  errorText: {
-    color: clayColors.error,
-    marginTop: 6,
-  },
-});
+}));

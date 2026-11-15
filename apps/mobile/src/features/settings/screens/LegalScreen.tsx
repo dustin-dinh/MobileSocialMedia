@@ -6,9 +6,12 @@ import { ScreenHeader } from '../../../components/common/ScreenHeader';
 import { ClayText } from '../../../components/ui/ClayText';
 import type { AuthStackParamList, MainStackParamList } from '../../../navigation/types';
 import { clayColors } from '../../../theme/colors';
+import { useLayout } from '../../../theme/layout';
 import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { fontFamilies } from '../../../theme/typography';
 import { LEGAL_DOCS, type LegalBlock, type LegalSpan } from '../legalContent';
+import { SettingsLayout } from '../components/SettingsLayout';
+import { themed } from '../../../theme/themed';
 
 // Reachable both before sign-in (from Register) and from Settings.
 type LegalScreenProps =
@@ -94,20 +97,25 @@ function Block({ block }: { block: LegalBlock }) {
 export function LegalScreen({ navigation, route }: LegalScreenProps) {
   const document = LEGAL_DOCS[route.params.doc] ?? LEGAL_DOCS.terms;
   const insets = useSafeAreaInsets();
+  const { feedColumn, isDesktop } = useLayout();
+  const blocks = document.blocks.map((block, index) => <Block block={block} key={index} />);
 
   return (
-    <View style={styles.container}>
-      <ScreenHeader onBack={navigation.goBack} title={document.title} />
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 48 }]}>
-        {document.blocks.map((block, index) => (
-          <Block block={block} key={index} />
-        ))}
-      </ScrollView>
-    </View>
+    <SettingsLayout active={route.params.doc}>
+      <View style={styles.container}>
+        <ScreenHeader onBack={navigation.goBack} title={document.title} />
+        <ScrollView
+          contentContainerStyle={[styles.content, feedColumn, { paddingBottom: insets.bottom + 48 }]}
+        >
+          {/* Desktop web: the text starts under the title bar's left edge and keeps a reading measure. */}
+          {isDesktop ? <View style={styles.measure}>{blocks}</View> : blocks}
+        </ScrollView>
+      </View>
+    </SettingsLayout>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = themed(() => StyleSheet.create({
   body: {
     color: clayColors.text,
     lineHeight: 24,
@@ -151,6 +159,10 @@ const styles = StyleSheet.create({
   marker: {
     minWidth: 22,
   },
+  // About 70 characters of 15px text a line.
+  measure: {
+    maxWidth: 520,
+  },
   note: {
     backgroundColor: clayColors.surfaceWell,
     borderRadius: clayRadii.card,
@@ -177,4 +189,4 @@ const styles = StyleSheet.create({
     color: clayColors.caption,
     fontSize: 14,
   },
-});
+}));

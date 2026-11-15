@@ -48,6 +48,8 @@ model User {
   conversationsAsA      Conversation[] @relation("ConversationUserA")
   conversationsAsB      Conversation[] @relation("ConversationUserB")
   messages              Message[]
+  messageReactions      MessageReaction[]
+  messageHides          MessageHide[]
   stories               Story[]
   storyViews            StoryView[]
   storyReactions        StoryReaction[]
@@ -389,6 +391,12 @@ model Conversation {
   revealedAt    DateTime?
   // Người nhận đã báo cáo hoặc chặn: không ai gửi thêm được.
   closedAt      DateTime?
+  // "Xóa hội thoại" phía mỗi bên: tin có createdAt <= mốc này không còn hiện với người đó.
+  userAClearedAt DateTime?
+  userBClearedAt DateTime?
+  // Mỗi bên tự tắt thông báo đẩy của hội thoại (socket và số chưa đọc vẫn chạy).
+  userAMuted     Boolean  @default(false)
+  userBMuted     Boolean  @default(false)
 
   userA    User      @relation("ConversationUserA", fields: [userAId], references: [id], onDelete: Cascade)
   userB    User      @relation("ConversationUserB", fields: [userBId], references: [id], onDelete: Cascade)
@@ -411,11 +419,41 @@ model Message {
   sensitive      Boolean  @default(false)
   // Tin trả lời một story (story hết hạn thì chỉ còn nhãn "Đã trả lời story").
   storyId        String?
+  // Người gửi thu hồi: content và imageUrl thành null, hai bên thấy "đã thu hồi".
+  recalledAt     DateTime?
 
-  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
-  sender       User         @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender       User              @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  reactions    MessageReaction[]
+  hides        MessageHide[]
 
   @@index([conversationId, createdAt])
+}
+
+// Một cảm xúc mỗi người mỗi tin nhắn.
+model MessageReaction {
+  messageId String
+  userId    String
+  type      String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+}
+
+// "Xóa ở phía tôi": tin nhắn chỉ ẩn với người này.
+model MessageHide {
+  messageId String
+  userId    String
+  createdAt DateTime @default(now())
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([messageId, userId])
+  @@index([userId])
 }
 
 // Tin 24 giờ: ảnh hoặc video ngắn, hết hạn sau expiresAt.

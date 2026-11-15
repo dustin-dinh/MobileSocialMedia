@@ -4,48 +4,53 @@ import {
   Pressable,
   StyleSheet,
   View,
+  type StyleProp,
+  type TextStyle,
 } from 'react-native';
-import { Image } from 'expo-image';
 
 import { formatTimeAgo } from '../../../utils/formatTimeAgo';
 import { clayColors } from '../../../theme/colors';
-import { clayDimensions } from '../../../theme/spacing';
+import { isHovered } from '../../../theme/layout';
+import { clayMotion, useReducedMotion } from '../../../theme/motion';
+import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { fontFamilies, tabularNums } from '../../../theme/typography';
 import { RichText } from '../../../components/common/RichText';
+import { UserAvatar } from '../../../components/common/UserAvatar';
 import { ClayText } from '../../../components/ui/ClayText';
 import { ClayIcon } from '../../../components/icons/ClayIcon';
 import type { PostComment } from '../types';
+import { themed } from '../../../theme/themed';
 
-// Comments are a dense list: 32px avatars, one fixed slot so text starts on one edge.
+// Comments are a dense list: 32px avatars (24px for replies), one fixed slot so text starts on one edge.
 const AVATAR_SIZE = 32;
+const REPLY_AVATAR_SIZE = 24;
+const GUTTER = 16;
 
-function CommentAuthorAvatar({ author }: { author: PostComment['author'] }) {
-  const name = author.displayName?.trim() || author.username;
-  const initials = name
-    .split(' ')
-    .filter(Boolean)
-    .map((w) => w[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
+/** A small text button under a comment. A Pressable, so the keyboard can use it on the web. */
+function TextAction({
+  accessibilityLabel,
+  label,
+  onPress,
+  style,
+}: {
+  accessibilityLabel?: string;
+  label: string;
+  onPress: () => void;
+  style: StyleProp<TextStyle>;
+}) {
   return (
-    <View style={styles.avatarHalo}>
-      {author.avatarUrl ? (
-        <Image
-          source={{ uri: author.avatarUrl }}
-          style={styles.avatar}
-          contentFit="cover"
-          cachePolicy="memory-disk"
-        />
-      ) : (
-        <View style={[styles.avatar, styles.avatarFallback]}>
-          <ClayText variant="caption" style={styles.avatarInitials}>
-            {initials || '?'}
-          </ClayText>
-        </View>
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      hitSlop={{ bottom: 8, left: 8, right: 8, top: 8 }}
+      onPress={onPress}
+    >
+      {(state) => (
+        <ClayText style={[style, isHovered(state) && styles.textActionHover]} variant="meta">
+          {label}
+        </ClayText>
       )}
-    </View>
+    </Pressable>
   );
 }
 
@@ -78,23 +83,24 @@ export const CommentItem = memo(function CommentItem({
   repliesExpanded = false,
 }: CommentItemProps) {
   const heartScale = useRef(new Animated.Value(1)).current;
+  const reducedMotion = useReducedMotion();
 
+  // The heart pops when a like is given, not when it is taken back.
   const handleLikePress = useCallback(() => {
-    Animated.sequence([
-      Animated.timing(heartScale, {
-        duration: 90,
-        toValue: 1.35,
-        useNativeDriver: true,
-      }),
-      Animated.spring(heartScale, {
-        friction: 4,
-        toValue: 1,
-        useNativeDriver: true,
-      }),
-    ]).start();
+    if (!comment.isLiked && !reducedMotion) {
+      Animated.sequence([
+        Animated.timing(heartScale, {
+          duration: clayMotion.fast,
+          easing: clayMotion.easeOut,
+          toValue: 1.3,
+          useNativeDriver: true,
+        }),
+        Animated.spring(heartScale, { friction: 4, toValue: 1, useNativeDriver: true }),
+      ]).start();
+    }
 
     onToggleLike(comment);
-  }, [comment, heartScale, onToggleLike]);
+  }, [comment, heartScale, onToggleLike, reducedMotion]);
 
   const displayName = comment.author.displayName?.trim() || comment.author.username;
   // A comment still being sent has no server id yet, so it cannot be acted on.
@@ -109,6 +115,9 @@ export const CommentItem = memo(function CommentItem({
       onLongPress={() => onOpenActions?.(comment)}
       style={[styles.container, isReply && styles.containerReply, isPending && styles.pending]}
     >
+      {/* A reply hangs off a thin line in its parent's avatar column. */}
+      {isReply ? <View style={styles.threadLine} /> : null}
+
       {/* ── Left: Author Avatar ─────────────────────────────── */}
       <Pressable
         accessibilityLabel={`Xem trang cá nhân của ${displayName}`}
@@ -116,7 +125,11 @@ export const CommentItem = memo(function CommentItem({
         disabled={!onPressAuthor}
         onPress={() => onPressAuthor?.(comment.author.id)}
       >
-        <CommentAuthorAvatar author={comment.author} />
+        <UserAvatar
+          avatarUrl={comment.author.avatarUrl}
+          name={displayName}
+          size={isReply ? REPLY_AVATAR_SIZE : AVATAR_SIZE}
+        />
       </Pressable>
 
       {/* ── Center: Author Meta & Content ───────────────────── */}
@@ -145,14 +158,11 @@ export const CommentItem = memo(function CommentItem({
         {!isPending ? (
           <View style={styles.footerRow}>
             {onReply ? (
-              <ClayText
-                accessibilityRole="button"
+              <TextAction
+                label="Trả lời"
                 onPress={() => onReply(comment)}
                 style={styles.footerAction}
-                variant="meta"
-              >
-                Trả lời
-              </ClayText>
+              />
             ) : null}
             {comment.editedAt ? (
               <ClayText style={styles.footerNote} variant="meta">
@@ -160,28 +170,22 @@ export const CommentItem = memo(function CommentItem({
               </ClayText>
             ) : null}
             {onOpenActions ? (
-              <ClayText
+              <TextAction
                 accessibilityLabel="Tuỳ chọn bình luận"
-                accessibilityRole="button"
+                label="Thêm"
                 onPress={() => onOpenActions(comment)}
                 style={styles.footerAction}
-                variant="meta"
-              >
-                Thêm
-              </ClayText>
+              />
             ) : null}
           </View>
         ) : null}
 
         {!isReply && repliesCount > 0 && onToggleReplies ? (
-          <ClayText
-            accessibilityRole="button"
+          <TextAction
+            label={repliesExpanded ? 'Ẩn trả lời' : `Xem ${repliesCount} trả lời`}
             onPress={() => onToggleReplies(comment)}
             style={styles.repliesToggle}
-            variant="meta"
-          >
-            {repliesExpanded ? 'Ẩn trả lời' : `Xem ${repliesCount} trả lời`}
-          </ClayText>
+          />
         ) : null}
       </View>
 
@@ -192,7 +196,10 @@ export const CommentItem = memo(function CommentItem({
         disabled={isPending}
         hitSlop={10}
         onPress={handleLikePress}
-        style={styles.likeButton}
+        style={(state) => [
+          styles.likeButton,
+          (state.pressed || isHovered(state)) && styles.likeButtonHover,
+        ]}
       >
         <Animated.View style={{ transform: [{ scale: heartScale }] }}>
           <ClayIcon
@@ -219,26 +226,7 @@ export const CommentItem = memo(function CommentItem({
   );
 });
 
-const styles = StyleSheet.create({
-  avatar: {
-    backgroundColor: clayColors.surfaceWell,
-    borderRadius: AVATAR_SIZE / 2,
-    height: AVATAR_SIZE,
-    width: AVATAR_SIZE,
-  },
-  avatarFallback: {
-    alignItems: 'center',
-    backgroundColor: clayColors.primarySoft,
-    justifyContent: 'center',
-  },
-  avatarHalo: {
-    borderRadius: AVATAR_SIZE / 2,
-  },
-  avatarInitials: {
-    color: clayColors.primaryInk,
-    fontSize: 12,
-    fontFamily: fontFamilies.semiBold,
-  },
+const styles = themed(() => StyleSheet.create({
   commentText: {
     color: clayColors.text,
     fontSize: 14,
@@ -249,16 +237,16 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     backgroundColor: clayColors.surface,
     flexDirection: 'row',
-    paddingLeft: 16,
-    paddingRight: 4,
-    paddingVertical: 8,
+    paddingLeft: GUTTER,
+    paddingRight: claySpacing.xs,
+    paddingVertical: claySpacing.sm,
   },
   containerReply: {
-    paddingLeft: 16 + AVATAR_SIZE + 12,
+    paddingLeft: GUTTER + AVATAR_SIZE + claySpacing.md,
   },
   contentWrap: {
     flex: 1,
-    marginLeft: 12,
+    marginLeft: claySpacing.md,
   },
   footerAction: {
     color: clayColors.textSecondary,
@@ -272,10 +260,13 @@ const styles = StyleSheet.create({
   footerRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: 16,
+    gap: claySpacing.base,
   },
   pending: {
     opacity: 0.6,
+  },
+  textActionHover: {
+    textDecorationLine: 'underline',
   },
   repliesToggle: {
     color: clayColors.textSecondary,
@@ -295,6 +286,19 @@ const styles = StyleSheet.create({
     minWidth: clayDimensions.minTouchTarget,
     paddingTop: 4,
   },
+  likeButtonHover: {
+    backgroundColor: clayColors.surfaceWell,
+    borderRadius: clayRadii.control,
+  },
+  // Centred under the parent's avatar (16 margin + half of 32), full height of the row.
+  threadLine: {
+    backgroundColor: clayColors.border,
+    bottom: 0,
+    left: GUTTER + AVATAR_SIZE / 2 - 1,
+    position: 'absolute',
+    top: 0,
+    width: 2,
+  },
   likesCount: {
     ...tabularNums,
     color: clayColors.caption,
@@ -306,10 +310,10 @@ const styles = StyleSheet.create({
   metaRow: {
     alignItems: 'baseline',
     flexDirection: 'row',
-    gap: 8,
+    gap: claySpacing.sm,
   },
   timeAgo: {
     color: clayColors.caption,
     flexShrink: 0,
   },
-});
+}));

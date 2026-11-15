@@ -1,23 +1,17 @@
-import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  Platform,
-  RefreshControl,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Animated, FlatList, Platform, RefreshControl, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 
 import { ActionSheet } from '../../../components/common/ActionSheet';
 import { ConfirmModal } from '../../../components/common/ConfirmModal';
+import { EmptyState } from '../../../components/common/EmptyState';
 import { ListFooter } from '../../../components/common/ListFooter';
 import { LoadError } from '../../../components/common/LoadError';
 import { showToast } from '../../../components/common/toast';
-import { ClayIcon } from '../../../components/icons/ClayIcon';
-import { ClayText } from '../../../components/ui/ClayText';
 import { SHARE_LINKS_ENABLED } from '../../../config/links';
-import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
+import { useLayout } from '../../../theme/layout';
+import { clayMotion, useReducedMotion } from '../../../theme/motion';
+import { claySpacing } from '../../../theme/spacing';
 import { useAppNavigation } from '../../../navigation/useAppNavigation';
 import { ApiError } from '../../../services/apiError';
 import { followApi } from '../../../services/followApi';
@@ -25,7 +19,6 @@ import { useAuthSession } from '../../auth/authSession';
 import { CommentModal } from '../../comment/components/CommentModal';
 import { PostCard } from '../../feed/components/PostCard';
 import { feedEvents } from '../../feed/feedEvents';
-import { feedSpacing } from '../../feed/feedTheme';
 import { usePostList } from '../../feed/hooks/usePostList';
 import { postKey } from '../../feed/services/postMapper';
 import type { Post } from '../../feed/types';
@@ -40,6 +33,8 @@ import type { UpdateProfilePayload, UserProfile } from '../types';
 import { EditProfileModal } from './EditProfileModal';
 import { ProfileEmptyPosts } from './ProfileEmptyPosts';
 import { ProfileHeader, type ProfileTab } from './ProfileHeader';
+import { PostListSkeleton, ProfileSkeleton } from './ProfileSkeleton';
+import { themed } from '../../../theme/themed';
 
 type ProfileViewProps = {
   /** Lets the host screen open the "more" menu of another user's profile. */
@@ -47,6 +42,8 @@ type ProfileViewProps = {
   onCloseMenu?: () => void;
   /** Own profile only: jump to the Create tab from the empty state. */
   onCreatePost?: () => void;
+  /** Desktop web: the "more" button is in the profile header, not the title bar. */
+  onOpenMenu?: () => void;
   userId: string;
 };
 
@@ -54,7 +51,15 @@ type ProfileViewProps = {
  * A user's profile: header, Posts / Reposts tabs and the paginated list.
  * Used by the Profile tab (own profile) and by the UserProfile screen.
  */
-export function ProfileView({ menuVisible = false, onCloseMenu, onCreatePost, userId }: ProfileViewProps) {
+export function ProfileView({
+  menuVisible = false,
+  onCloseMenu,
+  onCreatePost,
+  onOpenMenu,
+  userId,
+}: ProfileViewProps) {
+  // Desktop web: the header spans the wide page column; posts and list states keep the feed column.
+  const { feedColumn, isDesktop, wideColumn } = useLayout();
   const { updateUser, user } = useAuthSession();
   const navigation = useAppNavigation();
   const isOwn = user?.id === userId;
@@ -82,6 +87,29 @@ export function ProfileView({ menuVisible = false, onCloseMenu, onCreatePost, us
   useEffect(() => {
     void loadProfile();
   }, [loadProfile]);
+
+  // The page fades in over the skeleton it replaces.
+  const reduced = useReducedMotion();
+  const fade = useRef(new Animated.Value(0)).current;
+  const isLoaded = profile !== null;
+
+  useEffect(() => {
+    if (!isLoaded) {
+      return;
+    }
+
+    if (reduced) {
+      fade.setValue(1);
+      return;
+    }
+
+    Animated.timing(fade, {
+      duration: clayMotion.base,
+      easing: clayMotion.easeOut,
+      toValue: 1,
+      useNativeDriver: true,
+    }).start();
+  }, [fade, isLoaded, reduced]);
 
   // ── Posts / reposts ───────────────────────────────────────────────────
   const fetchPage = useCallback(
@@ -262,15 +290,19 @@ export function ProfileView({ menuVisible = false, onCloseMenu, onCreatePost, us
 
   // ── Render helpers ────────────────────────────────────────────────────
   const renderPost = useCallback(
-    ({ item }: { item: Post }) => (
-      <PostCard
-        post={item}
-        onPressComment={setActiveCommentPost}
-        onToggleLike={list.toggleLike}
-        onToggleSave={list.toggleSave}
-      />
-    ),
-    [list.toggleLike, list.toggleSave],
+    ({ item }: { item: Post }) => {
+      const card = (
+        <PostCard
+          post={item}
+          onPressComment={setActiveCommentPost}
+          onToggleLike={list.toggleLike}
+          onToggleSave={list.toggleSave}
+        />
+      );
+
+      return feedColumn ? <View style={feedColumn}>{card}</View> : card;
+    },
+    [feedColumn, list.toggleLike, list.toggleSave],
   );
 
   if (profileError && !profile) {
@@ -285,51 +317,57 @@ export function ProfileView({ menuVisible = false, onCloseMenu, onCreatePost, us
   }
 
   if (!profile) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator color={profileColors.primary} size="large" />
-      </View>
-    );
+    return <ProfileSkeleton />;
   }
 
   const displayName = profile.displayName ?? profile.username;
   // A private account shows nothing to people who do not follow it yet.
   const isLocked = Boolean(profile.isPrivate && !isOwn && !profile.isFollowing);
 
-  const emptyState = list.isLoading ? (
-    <ActivityIndicator color={profileColors.primary} style={styles.listLoading} />
-  ) : list.loadFailed ? (
-    <LoadError onRetry={list.refresh} />
-  ) : isOwn && tab === 'posts' ? (
-    <ProfileEmptyPosts onCreatePost={onCreatePost ?? (() => undefined)} />
-  ) : isLocked && !profile.isBlocked ? (
-    <View style={styles.lockedBlock}>
-      <View style={styles.lockedTitleRow}>
-        <ClayIcon color={profileColors.text} name="LockKey" size={16} />
-        <ClayText level={2} variant="heading">
-          Tài khoản riêng tư
-        </ClayText>
-      </View>
-      <ClayText style={styles.lockedText} variant="body">
-        {profile.followRequested
-          ? `Đã gửi yêu cầu theo dõi. Bài viết sẽ hiện ở đây khi ${displayName} chấp nhận.`
-          : `Chỉ người được ${displayName} chấp nhận mới xem được bài viết. Theo dõi để gửi yêu cầu.`}
-      </ClayText>
-    </View>
-  ) : (
-    <ClayText variant="body" style={styles.emptyText}>
-      {profile.isBlocked
-        ? 'Bạn đã chặn người dùng này.'
-        : tab === 'posts'
-          ? 'Chưa có bài viết nào.'
-          : 'Chưa đăng lại bài viết nào.'}
-    </ClayText>
+  // Only the more menu offers it on phones; desktop web also shows it as a button.
+  const canMessageAnonymously = Boolean(
+    profile.acceptsAnonymousMessages && profile.isFollowing && !profile.isBlocked,
   );
 
+  const emptyContent = list.isLoading ? (
+    <PostListSkeleton />
+  ) : list.loadFailed ? (
+    <LoadError onRetry={list.refresh} />
+  ) : profile.isBlocked ? (
+    <EmptyState
+      icon="Prohibit"
+      text={`${displayName} không thấy bạn, và bạn không thấy bài viết của họ. Bỏ chặn để xem lại.`}
+      title="Bạn đã chặn người dùng này"
+      tone="accent"
+    />
+  ) : isLocked ? (
+    <EmptyState
+      icon="LockKey"
+      text={
+        profile.followRequested
+          ? `Đã gửi yêu cầu theo dõi. Bài viết sẽ hiện ở đây khi ${displayName} chấp nhận.`
+          : `Chỉ người được ${displayName} chấp nhận mới xem được bài viết. Theo dõi để gửi yêu cầu.`
+      }
+      title="Tài khoản riêng tư"
+      tone="accent"
+    />
+  ) : isOwn && tab === 'posts' ? (
+    <ProfileEmptyPosts onCreatePost={onCreatePost ?? (() => undefined)} />
+  ) : tab === 'posts' ? (
+    <EmptyState icon="Image" text={`Bài ${displayName} đăng sẽ hiện ở đây.`} title="Chưa có bài viết nào" />
+  ) : (
+    <EmptyState
+      icon="Repeat"
+      text={isOwn ? 'Bài bạn đăng lại sẽ hiện ở đây.' : `Bài ${displayName} đăng lại sẽ hiện ở đây.`}
+      title="Chưa đăng lại bài nào"
+    />
+  );
+  const emptyState = feedColumn ? <View style={feedColumn}>{emptyContent}</View> : emptyContent;
+
   return (
-    <View style={styles.container}>
+    <Animated.View style={[styles.container, { opacity: fade }]}>
       <FlatList
-        contentContainerStyle={styles.listContent}
+        contentContainerStyle={[styles.listContent, wideColumn, isDesktop && isOwn && styles.listContentTop]}
         data={list.isLoading ? [] : list.posts}
         initialNumToRender={6}
         windowSize={7}
@@ -344,6 +382,7 @@ export function ProfileView({ menuVisible = false, onCloseMenu, onCreatePost, us
             onRetry={list.loadMore}
           />
         }
+        ListHeaderComponentStyle={isDesktop ? styles.headerGapDesktop : styles.headerGap}
         ListHeaderComponent={
           <ProfileHeader
             activeTab={tab}
@@ -352,6 +391,10 @@ export function ProfileView({ menuVisible = false, onCloseMenu, onCreatePost, us
             onChangeTab={setTab}
             onEditProfile={() => setIsEditModalVisible(true)}
             onMessage={isOwn || profile.isBlocked ? undefined : handleMessage}
+            onMessageAnonymously={
+              isDesktop && canMessageAnonymously ? () => void handleMessageAnonymously() : undefined
+            }
+            onOpenMenu={isDesktop ? onOpenMenu : undefined}
             onOpenSettings={() => navigation.open('Settings')}
             onPressStat={
               isLocked ? undefined : (type) => navigation.open('FollowList', { type, userId })
@@ -374,7 +417,7 @@ export function ProfileView({ menuVisible = false, onCloseMenu, onCreatePost, us
         }
         removeClippedSubviews={Platform.OS === 'android'}
         renderItem={renderPost}
-        showsVerticalScrollIndicator={false}
+        showsVerticalScrollIndicator={isDesktop}
         style={styles.list}
       />
 
@@ -404,7 +447,7 @@ export function ProfileView({ menuVisible = false, onCloseMenu, onCreatePost, us
                     },
                   ]
                 : []),
-              ...(profile.acceptsAnonymousMessages && profile.isFollowing && !profile.isBlocked
+              ...(canMessageAnonymously && !isDesktop
                 ? [
                     {
                       description: 'Người nhận không biết bạn là ai, trừ khi bạn tự tiết lộ',
@@ -478,25 +521,21 @@ export function ProfileView({ menuVisible = false, onCloseMenu, onCreatePost, us
         post={activeCommentPost}
         visible={!!activeCommentPost}
       />
-    </View>
+    </Animated.View>
   );
 }
 
-const styles = StyleSheet.create({
-  centered: {
-    alignItems: 'center',
-    backgroundColor: profileColors.background,
-    flex: 1,
-    justifyContent: 'center',
-  },
+const styles = themed(() => StyleSheet.create({
   container: {
     backgroundColor: profileColors.background,
     flex: 1,
   },
-  emptyText: {
-    color: profileColors.caption,
-    paddingHorizontal: clayDimensions.gutter,
-    paddingVertical: claySpacing.xxl,
+  // The strip of ground between the header block and the first post.
+  headerGap: {
+    marginBottom: claySpacing.sm,
+  },
+  headerGapDesktop: {
+    marginBottom: claySpacing.base,
   },
   list: {
     flex: 1,
@@ -505,25 +544,8 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingBottom: claySpacing.xl,
   },
-  lockedBlock: {
-    backgroundColor: profileColors.surface,
-    borderColor: profileColors.border,
-    borderRadius: clayRadii.card,
-    borderWidth: 1,
-    marginHorizontal: clayDimensions.gutter,
-    marginTop: claySpacing.base,
-    padding: claySpacing.base,
+  // Desktop web, own profile: a tab root has no title bar above it.
+  listContentTop: {
+    paddingTop: claySpacing.xl,
   },
-  lockedText: {
-    color: profileColors.textSecondary,
-    marginTop: claySpacing.xs,
-  },
-  lockedTitleRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: claySpacing.sm,
-  },
-  listLoading: {
-    paddingVertical: 48,
-  },
-});
+}));

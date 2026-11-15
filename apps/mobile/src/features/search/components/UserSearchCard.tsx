@@ -5,10 +5,12 @@ import { UserAvatar } from '../../../components/common/UserAvatar';
 import { ClayButton } from '../../../components/ui/ClayButton';
 import { ClayText } from '../../../components/ui/ClayText';
 import { clayColors } from '../../../theme/colors';
-import { clayDimensions, claySpacing } from '../../../theme/spacing';
+import { isHovered, useLayout } from '../../../theme/layout';
+import { clayDimensions, clayRadii, claySpacing } from '../../../theme/spacing';
 import { fontFamilies, tabularNums } from '../../../theme/typography';
 import { searchColors } from '../searchTheme';
 import type { SearchedUser } from '../types';
+import { themed } from '../../../theme/themed';
 
 const AVATAR_SIZE = 40;
 
@@ -23,7 +25,10 @@ function formatCount(count: number): string {
 }
 
 export type UserSearchCardProps = {
+  /** The rows form one white block; the first and last carry its corners. */
+  first?: boolean;
   isPending?: boolean;
+  last?: boolean;
   onPressUser?: (user: SearchedUser) => void;
   onToggleFollow: (user: SearchedUser) => void;
   user: SearchedUser;
@@ -34,29 +39,34 @@ export type UserSearchCardProps = {
  * of who they are, and a tonal Follow button (an action repeated down a list).
  */
 export const UserSearchCard = memo(function UserSearchCard({
+  first = false,
   isPending = false,
+  last = false,
   onPressUser,
   onToggleFollow,
   user,
 }: UserSearchCardProps) {
+  const { isDesktop } = useLayout();
   const handlePressFollow = useCallback(() => onToggleFollow(user), [onToggleFollow, user]);
 
   const displayName = user.displayName?.trim() || user.username;
   const isFollowing = user.isFollowing;
-  // Line 3: the follower count as a figure first, then the bio; the bio is what gets cut.
-  const details = [
-    user.followersCount !== null ? `${formatCount(user.followersCount)} người theo dõi` : null,
-    user.bio,
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  // Line 3: the follower count as a figure; on desktop the bio follows it, which is what gets cut.
+  // Phones have ~150px beside the avatar and the button: the figure alone, or the bio when it is unknown.
+  const count = user.followersCount !== null ? `${formatCount(user.followersCount)} người theo dõi` : null;
+  const details = isDesktop ? [count, user.bio].filter(Boolean).join(' · ') : (count ?? user.bio);
 
   return (
     <Pressable
       accessibilityLabel={`Xem trang cá nhân của @${user.username}`}
       accessibilityRole="button"
       onPress={() => onPressUser?.(user)}
-      style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
+      style={(state) => [
+        styles.row,
+        first ? styles.rowFirst : styles.rowRule,
+        last && styles.rowLast,
+        (state.pressed || isHovered(state)) && styles.rowPressed,
+      ]}
     >
       <UserAvatar avatarUrl={user.avatarUrl} name={displayName} size={AVATAR_SIZE} />
 
@@ -80,8 +90,8 @@ export const UserSearchCard = memo(function UserSearchCard({
         }
         isLoading={isPending}
         label={isFollowing ? 'Đang theo dõi' : 'Theo dõi'}
-        labelStyle={styles.followLabel}
         onPress={handlePressFollow}
+        size="sm"
         style={styles.followButton}
         variant={isFollowing ? 'secondary' : 'tonal'}
       />
@@ -89,9 +99,10 @@ export const UserSearchCard = memo(function UserSearchCard({
   );
 });
 
-const styles = StyleSheet.create({
+const edge = themed(() => ({ borderColor: clayColors.border, borderLeftWidth: 1, borderRightWidth: 1 }) as const);
+
+const styles = themed(() => StyleSheet.create({
   bio: {
-    ...tabularNums,
     color: searchColors.textSecondary,
     fontFamily: fontFamilies.regular,
     marginTop: 2,
@@ -102,10 +113,6 @@ const styles = StyleSheet.create({
   },
   followButton: {
     minWidth: 104,
-    paddingHorizontal: claySpacing.md,
-  },
-  followLabel: {
-    fontSize: 13,
   },
   info: {
     flex: 1,
@@ -118,17 +125,31 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     marginTop: 2,
   },
+  // Rows share one block: side edges on every row, the corners on the first and last.
   row: {
+    ...edge,
     alignItems: 'center',
     backgroundColor: searchColors.surface,
-    borderBottomColor: clayColors.rule,
-    borderBottomWidth: 1,
     flexDirection: 'row',
     minHeight: 72,
     paddingHorizontal: clayDimensions.gutter,
     paddingVertical: claySpacing.md,
   },
+  rowFirst: {
+    borderTopLeftRadius: clayRadii.card,
+    borderTopRightRadius: clayRadii.card,
+    borderTopWidth: 1,
+  },
+  rowLast: {
+    borderBottomLeftRadius: clayRadii.card,
+    borderBottomRightRadius: clayRadii.card,
+    borderBottomWidth: 1,
+  },
   rowPressed: {
     backgroundColor: clayColors.surfaceWell,
   },
-});
+  rowRule: {
+    borderTopColor: clayColors.rule,
+    borderTopWidth: 1,
+  },
+}));
