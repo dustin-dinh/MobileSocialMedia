@@ -96,6 +96,7 @@ export class ReelsService {
                     // Chặn và tắt tiếng gộp chung: bài của cả hai nhóm đều không vào Reels.
                     ...visiblePostWhere(userId, [...blocked, ...muted]),
                     reelEligible: true,
+                    moderationStatus: 'APPROVED',
                     hiddenBy: { none: { userId } },
                     ...(exclude.length ? { id: { notIn: exclude } } : {}),
                 },

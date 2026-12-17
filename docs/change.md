@@ -1980,3 +1980,57 @@ Execute Phase 1 only: make `apps/api/src/modules/storage/` compatible with Cloud
 - `apps/api/prisma/schema.prisma`
 - `apps/api/prisma/migrations/20261217163500_add_moderation_personalization_schema/migration.sql`
 - `docs/change.md`
+
+## 2026-12-17 - Phase 2: 2-in-1 Content Intelligence, pgvector embeddings & 3-report auto-hide
+
+### Task
+
+Execute Phase 2 only: add shared 15 core categories, implement asynchronous 2-in-1 AI moderation + auto-tagging + 768-dim Gemini embedding pipeline (`ContentIntelligenceService`) with local ONNX/Regex fallback, add 3-distinct-reporter auto-hide (`PENDING`) and visibility/Reels/Admin synchronization, update `docs/api-contract.md`, verify `tsc --noEmit` + `nest build` + mocked unit tests, and append `docs/change.md`.
+
+### Changed
+
+- **Moderation & Categories (`apps/api/src/modules/moderation/`):**
+  - `core-categories.ts` (new): exported the 15 `CORE_CATEGORIES` constants (`AM_THUC` ... `TIN_TUC_XA_HOI`), `CoreCategory` type, `isCoreCategory()`, and `normalizeCoreCategory()`.
+  - `content-intelligence.service.ts` (new): implemented `schedulePostAnalysis()` (fire-and-forget) and `analyzePost()`:
+    - Step A: extracts and normalizes manual `#hashtag` slugs (`extractManualHashtags`, `normalizeTagSlug`) and evaluates `hasScamWarning()` from `text-safety.ts`.
+    - Step B: loads up to 2 post images or video thumbnails via `StorageService.getObjectBuffer()` and calls Gemini Flash REST API (`GEMINI_MODEL`, default `gemini-2.5-flash`, `responseMimeType: "application/json"`, `AbortSignal.timeout(15_000)`). Downgrades `Post.moderationStatus` only on clear AI violations (`PENDING`/`REJECTED`), updates `Post.category` and `PostMedia.sensitive`. On missing `GEMINI_API_KEY`, timeout, HTTP error/429, or invalid JSON, falls back cleanly without throwing, keeps `APPROVED`, and runs `ImageModerationService` (ONNX) on unchecked visual assets when ready.
+    - Step C: merges manual + auto tags (max 8/post), upserts `Tag`, and inserts deduplicated `PostTag` rows while incrementing `Tag.postCount` only for newly linked tags.
+    - Step D: calls Gemini Embedding REST API (`GEMINI_EMBEDDING_MODEL`, default `gemini-embedding-001`, `outputDimensionality: 768`, `AbortSignal.timeout(10_000)`), validates 768 finite numbers, and upserts into `PostEmbedding` via `$executeRaw` (`::vector`), skipping cleanly with a warning on failure.
+  - `moderation.module.ts`: imported `StorageModule`, registered and exported `ContentIntelligenceService` (kept `ModerationModule` `@Global()` so `AppModule` order `SearchModule` before `UsersModule` is unchanged).
+- **Storage & Posts:**
+  - `storage.service.ts`: added `getObjectBuffer()` using `GetObjectCommand` for `s3:` and `s3p:` keys (up to 10 MB, returning `null` on missing/error).
+  - `posts.service.ts`: injected `ContentIntelligenceService` and invoked `schedulePostAnalysis(post.id)` after `create()` (`POST /api/posts`) and `createWithMedia()` (`POST /api/posts/media`).
+  - `post-view.ts`: updated `visiblePostWhere()` to hide `moderationStatus = "REJECTED"` posts from non-authors while keeping author visibility on their profile; added `category` and `moderationStatus` to `postSelect()` / `toPostDto()`.
+- **Reports, Admin & Reels:**
+  - `reports.service.ts`: in `POST /api/reports` for `targetType = "POST"`, counts distinct `OPEN` `reporterId`s and automatically sets `Post.moderationStatus = "PENDING"` when `>= 3` distinct reporters report the post.
+  - `admin.service.ts`: in `resolveReport()` for `POST`, `DISMISS` restores `PENDING` -> `APPROVED`, and `REMOVE_CONTENT` sets `deletedAt` and `moderationStatus = "REJECTED"`.
+  - `reels.service.ts`: restricted `GET /api/reels/feed` to `moderationStatus = "APPROVED"` videos.
+- **Docs & Tests:**
+  - `docs/api-contract.md`: documented Phase 2 additive `Post` fields, 15 categories, async AI pipeline, visibility/Reels rules, and 3-report auto-hide.
+  - `apps/api/scripts/content-intelligence.test.cjs` (new): standalone Node test script covering `CORE_CATEGORIES`, hashtag normalization, Gemini Flash + 768-dim embedding success + idempotent `Tag.postCount`, NSFW `PENDING`/`REJECTED` downgrade, missing-key/429/bad-vector fallbacks, 3-report auto-hide, Admin `DISMISS`/`REMOVE_CONTENT`, `visiblePostWhere`, and `ReelsService.getFeed`.
+
+### Checks
+
+- `pnpm.cmd run typecheck` (`tsc --noEmit` in `apps/api`): passed with 0 errors.
+- `pnpm.cmd run build` (`nest build` in `apps/api`): passed with 0 errors.
+- `node apps/api/scripts/content-intelligence.test.cjs`: passed (`ALL PHASE 2 TESTS PASSED`).
+- Live API + DB + Gemini integration test: **not run** (verified with mocked Prisma/Storage/fetch unit checks in `content-intelligence.test.cjs`).
+
+### Platforms run
+
+- Backend API build, TypeScript check, and Node mock unit tests only. **Android: not run. iPhone: not run.**
+
+### Files
+
+- `apps/api/src/modules/moderation/core-categories.ts`
+- `apps/api/src/modules/moderation/content-intelligence.service.ts`
+- `apps/api/src/modules/moderation/moderation.module.ts`
+- `apps/api/src/modules/storage/storage.service.ts`
+- `apps/api/src/modules/posts/posts.service.ts`
+- `apps/api/src/modules/posts/post-view.ts`
+- `apps/api/src/modules/reports/reports.service.ts`
+- `apps/api/src/modules/admin/admin.service.ts`
+- `apps/api/src/modules/reels/reels.service.ts`
+- `apps/api/scripts/content-intelligence.test.cjs`
+- `docs/api-contract.md`
+- `docs/change.md`

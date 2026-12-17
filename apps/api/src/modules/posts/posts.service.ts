@@ -12,6 +12,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CreatePostDto } from './dto/create-post.dto';
 import { CreateMediaPostDto } from './dto/create-media-post.dto';
 import { storedPrivateUrl } from '../storage/media-url';
+import { ContentIntelligenceService } from '../moderation/content-intelligence.service';
 import { ImageModerationService } from '../moderation/image-moderation.service';
 import { StorageService } from '../storage/storage.service';
 import { FeedQueryDto } from './dto/feed-query.dto';
@@ -42,6 +43,7 @@ export class PostsService {
         private readonly storageService: StorageService,
         private readonly notificationsService: NotificationsService,
         private readonly imageModeration: ImageModerationService,
+        private readonly contentIntelligence: ContentIntelligenceService,
     ) { }
 
     // Ảnh bài viết: chấm nhạy cảm (cùng mô hình, ngưỡng và chính sách thiếu mô hình như ảnh tin nhắn) rồi lưu
@@ -105,6 +107,8 @@ export class PostsService {
                     post.id,
                 );
             }
+
+            this.contentIntelligence.schedulePostAnalysis(post.id);
 
             return {
                 data: toPostDto(post),
@@ -206,6 +210,8 @@ export class PostsService {
                 post.id,
             );
         }
+
+        this.contentIntelligence.schedulePostAnalysis(post.id);
 
         return { data: toPostDto(post) };
     }

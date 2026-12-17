@@ -620,3 +620,28 @@ Links in messages: no API change. The app makes URLs tappable and warns on suspi
   - `UserInterest`: `id` (CUID PK), `userId` (FK -> `User` cascade), `targetType` (`"CATEGORY" | "TAG" | "AUTHOR"`), `targetValue` (`String`), `score` (`Float`, default `0`), `updatedAt`; unique `[userId, targetType, targetValue]`.
   - `PostEmbedding`: `postId` (PK, FK -> `Post` cascade), `embedding` (`vector(768)` via `pgvector`, indexed with HNSW `vector_cosine_ops`), `updatedAt`.
   - `UserVector`: `userId` (PK, FK -> `User` cascade), `embedding` (`vector(768)` via `pgvector`), `updatedAt`.
+
+## Phase 2: 2-in-1 Content Intelligence & Report Auto-Hide (2026-12-17)
+
+### Post response fields (additive)
+
+Every Post DTO (feed, detail, profile posts, saved, search, Reels, create/update) adds two backward-compatible fields:
+- `category`: `CoreCategory | null`, where `CoreCategory` is one of the 15 canonical categories: `AM_THUC`, `DU_LICH`, `THE_THAO`, `AM_NHAC_VU_DAO`, `HAI_HUOC`, `CONG_NGHE`, `GAME`, `THOI_TRANG_LAM_DEP`, `DOI_SONG_VLOG`, `THU_CUNG`, `PHIM_ANH_ANIME`, `XE_CO`, `NGHE_THUAT_NHIEP_ANH`, `KINH_DOANH_TAI_CHINH`, `TIN_TUC_XA_HOI`.
+- `moderationStatus`: `"APPROVED" | "PENDING" | "REJECTED"` (default `"APPROVED"`).
+
+### Background AI pipeline (`POST /posts`, `POST /posts/media`)
+
+After `POST /posts` or `POST /posts/media` succeeds and persists the post, `ContentIntelligenceService` runs asynchronously (fire-and-forget, never delaying or failing the creation response):
+1. Extracts manual `#hashtag` slugs from caption (`Regex`) and evaluates keyword hints via `text-safety.ts`.
+2. Reads up to 2 post images or video thumbnails from `StorageService` and calls Gemini Flash (`GEMINI_MODEL`, default `gemini-2.5-flash`) with `responseMimeType: "application/json"` for 2-in-1 moderation (`status`, `nsfwScore`, `violenceScore`, `sensitive`, `reason`) and classification (`primaryCategory`, `autoTags`, `visualSummary`). Only downgrades `moderationStatus` on clear violations and sets `PostMedia.sensitive = true` when flagged.
+3. On missing `GEMINI_API_KEY`, timeout, or API error/429, keeps `APPROVED`, runs local ONNX `ImageModerationService` on unchecked visual assets when available, and still saves manual `#hashtag`s.
+4. Merges manual + auto tags (up to 8 tags/post), upserts `Tag` and `PostTag` without double-counting `Tag.postCount`, and stores a 768-dimensional embedding vector (`GEMINI_EMBEDDING_MODEL`, default `gemini-embedding-001`, `outputDimensionality: 768`) into `PostEmbedding` (skipping cleanly with a warning if embedding fails).
+
+### Visibility, Reels distribution & 3-report auto-hide
+
+- **Post visibility (`visiblePostWhere`):** Non-author viewers never see posts with `moderationStatus = "REJECTED"`; the author continues to see their own posts on their profile.
+- **Reels (`GET /reels/feed`):** Only distributes videos with `moderationStatus = "APPROVED"` (excludes both `PENDING` and `REJECTED`).
+- **Auto-hide on reports (`POST /reports` with `targetType: "POST"`):** When `>= 3` distinct `OPEN` reporters report the same post, `Post.moderationStatus` is automatically updated from `"APPROVED"` to `"PENDING"` so it is immediately removed from Reels distribution until admin review.
+- **Admin resolution (`POST /admin/reports/:id/resolve` for `POST`):**
+  - `DISMISS`: restores `Post.moderationStatus` from `"PENDING"` back to `"APPROVED"`.
+  - `REMOVE_CONTENT`: sets `deletedAt` and `Post.moderationStatus = "REJECTED"`.

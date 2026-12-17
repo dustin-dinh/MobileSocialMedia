@@ -5,6 +5,8 @@ import { CreateReportDto } from './dto/create-report.dto';
 
 // Số tin đưa vào bản chụp khi báo cáo một hội thoại.
 const SNAPSHOT_MESSAGES = 50;
+// Ngưỡng số người báo cáo khác nhau để tự động chuyển bài viết sang PENDING (rút khỏi luồng Reels).
+const AUTO_PENDING_REPORT_THRESHOLD = 3;
 
 @Injectable()
 export class ReportsService {
@@ -27,6 +29,29 @@ export class ReportsService {
             create: { ...key, reason: dto.reason, note: dto.note, snapshot },
             update: { reason: dto.reason, note: dto.note, ...(snapshot ? { snapshot } : {}) },
         });
+
+        if (dto.targetType === 'POST') {
+            const openReporters = await this.prisma.report.findMany({
+                where: {
+                    targetType: 'POST',
+                    targetId: dto.targetId,
+                    status: 'OPEN',
+                },
+                select: { reporterId: true },
+                distinct: ['reporterId'],
+            });
+
+            if (openReporters.length >= AUTO_PENDING_REPORT_THRESHOLD) {
+                await this.prisma.post.updateMany({
+                    where: {
+                        id: dto.targetId,
+                        deletedAt: null,
+                        moderationStatus: 'APPROVED',
+                    },
+                    data: { moderationStatus: 'PENDING' },
+                });
+            }
+        }
 
         return { data: { reported: true } };
     }

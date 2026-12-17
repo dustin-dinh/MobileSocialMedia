@@ -7,6 +7,7 @@ import {
 import {
     CreateBucketCommand,
     DeleteObjectCommand,
+    GetObjectCommand,
     HeadBucketCommand,
     HeadObjectCommand,
     PutBucketPolicyCommand,
@@ -85,6 +86,20 @@ function isBucketAlreadyExistsError(error: unknown): boolean {
 function isNotImplementedError(error: unknown): boolean {
     const { status, code } = getS3ErrorInfo(error);
     return status === 501 || code === 'NotImplemented';
+}
+
+function inferImageMimeType(key: string): string {
+    const lower = key.toLowerCase();
+    if (lower.endsWith('.png')) {
+        return 'image/png';
+    }
+    if (lower.endsWith('.webp')) {
+        return 'image/webp';
+    }
+    if (lower.endsWith('.gif')) {
+        return 'image/gif';
+    }
+    return 'image/jpeg';
 }
 
 // Kho tệp theo chuẩn S3: MinIO trong Docker khi phát triển, S3/R2/... khi triển khai (chỉ đổi biến môi trường).
@@ -245,6 +260,74 @@ export class StorageService implements OnModuleInit {
                 contentType: object.ContentType ?? '',
             };
         } catch {
+            return null;
+        }
+    }
+
+    // Đọc nội dung tệp ảnh/thumbnail từ S3/R2 (tối đa 10 MB) phục vụ kiểm duyệt AI. Trả null nếu không đọc được.
+    async getObjectBuffer(
+        storedUrlValue: string | null | undefined,
+    ): Promise<{ buffer: Buffer; contentType: string } | null> {
+        const publicKey = keyFromStoredUrl(storedUrlValue);
+        const privateKey = privateKeyFromStoredUrl(storedUrlValue);
+        const bucket = publicKey ? this.bucket : privateKey ? this.privateBucket : null;
+        const key = publicKey ?? privateKey;
+
+        if (!bucket || !key) {
+            return null;
+        }
+
+        const MAX_READ_BYTES = 10 * 1024 * 1024;
+
+        try {
+            const response = await this.client.send(
+                new GetObjectCommand({ Bucket: bucket, Key: key }),
+            );
+            const body = response.Body as
+                | {
+                    transformToByteArray?: () => Promise<Uint8Array>;
+                    [Symbol.asyncIterator]?: () => AsyncIterator<Uint8Array>;
+                }
+                | Buffer
+                | undefined;
+
+            if (!body) {
+                return null;
+            }
+
+            let buffer: Buffer;
+            if (Buffer.isBuffer(body)) {
+                buffer = body;
+            } else if (typeof body.transformToByteArray === 'function') {
+                buffer = Buffer.from(await body.transformToByteArray());
+            } else if (typeof body[Symbol.asyncIterator] === 'function') {
+                const chunks: Buffer[] = [];
+                let total = 0;
+                for await (const chunk of body as AsyncIterable<Uint8Array>) {
+                    const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                    total += part.length;
+                    if (total > MAX_READ_BYTES) {
+                        return null;
+                    }
+                    chunks.push(part);
+                }
+                buffer = Buffer.concat(chunks);
+            } else {
+                return null;
+            }
+
+            if (buffer.length === 0 || buffer.length > MAX_READ_BYTES) {
+                return null;
+            }
+
+            const rawContentType = response.ContentType?.split(';')[0]?.trim();
+            const contentType = rawContentType || inferImageMimeType(key);
+
+            return { buffer, contentType };
+        } catch (error) {
+            this.logger.warn(
+                `Failed to read object "${key}" from storage: ${(error as Error).message}`,
+            );
             return null;
         }
     }

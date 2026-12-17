@@ -288,7 +288,7 @@ export class AdminService implements OnModuleInit {
             if (targetType === 'POST') {
                 await this.prisma.post.updateMany({
                     where: { id: targetId, deletedAt: null },
-                    data: { deletedAt: new Date() },
+                    data: { deletedAt: new Date(), moderationStatus: 'REJECTED' },
                 });
             } else if (targetType === 'COMMENT') {
                 // Ẩn, không xóa: khôi phục được bằng POST /admin/comments/:id/restore.
@@ -322,6 +322,14 @@ export class AdminService implements OnModuleInit {
             }
 
             await this.setBanned(adminId, userId, true, reason);
+        }
+
+        // Bỏ qua báo cáo bài viết đang chờ duyệt: khôi phục về APPROVED để bài quay lại luồng phân phối.
+        if (action === 'DISMISS' && targetType === 'POST') {
+            await this.prisma.post.updateMany({
+                where: { id: targetId, deletedAt: null, moderationStatus: 'PENDING' },
+                data: { moderationStatus: 'APPROVED' },
+            });
         }
 
         // Bỏ qua báo cáo hội thoại ẩn danh: trả lại quyền gửi ẩn danh, trừ khi người đó đã bị nhiều
