@@ -1920,3 +1920,23 @@ Owner-approved reduced plan (DEC-026), parts 1 and 2 built by five parallel agen
 ### Files
 
 - `apps/api/**` (auth, messages, posts, reels, stories, search, storage, notifications, admin, reports, comments, users, mail, scripts, prisma), `apps/mobile/**` (auth, messages, feed, post, profile, settings, notifications, onboarding, search, reel, stories, navigation, tests, app.json), `docker-compose.yml`, `docs/handover/`, `docs/api-contract.md`, `docs/deploy.md`, `docs/moderation/MODERATION_PLAN.md`, `docs/legal/README.md`, `README.md`, `apps/api/README.md`, `docs/decisions.md`, `docs/change.md`
+
+
+## 2026-11-11 - Add comprehensive AI context documentation (PROJECT_CONTEXT.md)
+
+### Task
+
+Create a detailed Vietnamese Markdown context document (`PROJECT_CONTEXT.md`) describing all existing parts of the project (architecture, 16 backend modules, 24 Prisma models, 13 mobile feature modules, navigation, design system, security/moderation model, testing suites, and known limitations) to serve as input context for AI agents.
+
+### Changed
+
+- Added `PROJECT_CONTEXT.md` at the repository root, synthesizing the current implementation across `apps/api`, `apps/mobile`, `prisma/schema.prisma`, `docs/api-contract.md`, `docs/decisions.md`, `docs/moderation/MODERATION_PLAN.md`, and `docs/handover/`.
+- No application source code modified.
+
+### Platforms run
+
+- Documentation only (no code changes). **Android: not run. iPhone: not run.**
+
+### Files
+
+- `PROJECT_CONTEXT.md`, `docs/change.md`
