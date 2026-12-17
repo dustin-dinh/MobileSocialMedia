@@ -595,3 +595,28 @@ Links in messages: no API change. The app makes URLs tappable and warns on suspi
 - **Dead tokens.** The Expo ticket for each message is read; a token whose ticket says `DeviceNotRegistered` is deleted. Receipts (`/push/getReceipts`) are not read yet.
 - **`EXPO_PUSH_URL`** (optional server env var, default `https://exp.host/--/api/v2/push/send`): only for tests against a fake push server (`apps/api/scripts/push-smoke.cjs`).
 - **Paging** (already supported, now used by the app): `GET /notifications?page=&limit=` (limit ≤ 50) returns `meta: { page, limit, total, unreadCount, totalPages }`, where `total` and `unreadCount` cover every page; `GET /users/search?q=&page=&limit=` returns `meta: { page, limit, total, totalPages }`. The app asks for 20 per page and loads the next page while scrolling.
+
+## Phase 1: Cloudflare R2 storage & Moderation/Personalization schema (2026-12-17)
+
+### Compatibility & visibility
+
+- **No breaking API changes:** Existing REST and Socket.IO endpoint paths, request payloads, response shapes, and `visiblePostWhere` visibility rules remain unchanged for both Android and iOS clients.
+
+### Storage (Cloudflare R2 & local MinIO)
+
+- **Public media (`s3:<key>`):** `MediaUrlInterceptor` and `resolveMediaUrls()` resolve `s3:` values against `S3_PUBLIC_URL` when set (e.g., Cloudflare R2 `r2.dev` or custom domain), or fall back to `${publicEndpoint}/${S3_BUCKET}` for local MinIO.
+- **Private media (`s3p:<key>`):** `MediaUrlInterceptor` and `resolveMediaUrls()` resolve `s3p:` values to 1-hour SigV4 Presigned GET URLs (`GetObjectCommand`) against `S3_PRIVATE_BUCKET`.
+- **Direct uploads (`POST /media/upload-url`):** Issues 10-minute SigV4 Presigned PUT URLs (`PutObjectCommand`) into `S3_PRIVATE_BUCKET`.
+- **R2 & MinIO configuration:** Supports HTTPS Cloudflare R2 endpoints (`S3_REGION=auto`, `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` with fallback to `S3_ACCESS_KEY` / `S3_SECRET_KEY`, `forcePathStyle: true`, and `WHEN_REQUIRED` checksum settings so presigned PUT/GET URLs omit incompatible SDK checksum query params) as well as local MinIO. Startup bucket checks safely skip `AccessDenied` responses for object-scoped R2 tokens when buckets are pre-created.
+
+### Database schema additions (Moderation & Personalization foundation)
+
+- **`Post` new columns:**
+  - `category` (`String?`, nullable): optional post content category.
+  - `moderationStatus` (`String`, default `"APPROVED"`): `"PENDING" | "APPROVED" | "REJECTED"`.
+- **New tables:**
+  - `Tag`: `id` (CUID PK), `slug` (`String`, unique), `category` (`String?`), `postCount` (`Int`, default `0`), `createdAt`, `updatedAt`.
+  - `PostTag`: `postId`, `tagId` (composite PK `[postId, tagId]`, cascade delete on `Post` and `Tag`).
+  - `UserInterest`: `id` (CUID PK), `userId` (FK -> `User` cascade), `targetType` (`"CATEGORY" | "TAG" | "AUTHOR"`), `targetValue` (`String`), `score` (`Float`, default `0`), `updatedAt`; unique `[userId, targetType, targetValue]`.
+  - `PostEmbedding`: `postId` (PK, FK -> `Post` cascade), `embedding` (`vector(768)` via `pgvector`, indexed with HNSW `vector_cosine_ops`), `updatedAt`.
+  - `UserVector`: `userId` (PK, FK -> `User` cascade), `embedding` (`vector(768)` via `pgvector`), `updatedAt`.

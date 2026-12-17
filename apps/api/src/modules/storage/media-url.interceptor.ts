@@ -13,6 +13,10 @@ import { resolveMediaUrls } from './media-url';
 @Injectable()
 export class MediaUrlInterceptor implements NestInterceptor {
     intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
+        if (context.getType() !== 'http') {
+            return next.handle();
+        }
+
         const host = context.switchToHttp().getRequest<Request>().hostname;
 
         return next.handle().pipe(mergeMap((body) => resolveMediaUrls(body, host)));

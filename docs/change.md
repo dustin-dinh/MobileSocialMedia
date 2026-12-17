@@ -1940,3 +1940,43 @@ Create a detailed Vietnamese Markdown context document (`PROJECT_CONTEXT.md`) de
 ### Files
 
 - `PROJECT_CONTEXT.md`, `docs/change.md`
+
+## 2026-12-17 - Phase 1: Cloudflare R2 storage compatibility & moderation/personalization schema
+
+### Task
+
+Execute Phase 1 only: make `apps/api/src/modules/storage/` compatible with Cloudflare R2 (`S3_ENDPOINT` HTTPS, `S3_REGION=auto`, object-scoped tokens) while preserving local MinIO, update `docs/api-contract.md` before schema changes, add moderation and personalization models/columns to `apps/api/prisma/schema.prisma`, create a new pgvector SQL migration, and verify Prisma generation + TypeScript compilation.
+
+### Changed
+
+- **Storage (`apps/api/src/modules/storage/`):**
+  - `media-url.ts`: added `storageEndpoint()`, `storageRegion()`, `isLoopbackEndpoint()`, `isCloudflareR2Endpoint()`, and credential fallback (`S3_ACCESS_KEY_ID` / `S3_ACCESS_KEY`, `S3_SECRET_ACCESS_KEY` / `S3_SECRET_KEY`). Configured `S3Client` with `forcePathStyle: true`, `requestChecksumCalculation: 'WHEN_REQUIRED'`, and `responseChecksumValidation: 'WHEN_REQUIRED'` so `@aws-sdk/client-s3` presigned PUT/GET URLs omit incompatible SDK checksum parameters on Cloudflare R2 while preserving loopback host rewriting in `publicEndpoint()` for local MinIO (`localhost`, `127.0.0.1`, `::1`). Normalized leading slashes on `s3:` keys in `resolveMediaUrls()`.
+  - `media-url.interceptor.ts`: added defensive `context.getType() !== 'http'` guard before reading `request.hostname`.
+  - `storage.service.ts`: refactored `onModuleInit()` into per-bucket `ensureBucket()` checks so `AccessDenied` (403) on `HeadBucketCommand`, `CreateBucketCommand`, or `PutBucketPolicyCommand` logs a warning and skips cleanly without crashing startup when using object-scoped R2 API tokens; skipped `PutBucketPolicyCommand` for Cloudflare R2 endpoints.
+- **API contract (`docs/api-contract.md`):** Documented Phase 1 storage behavior (`s3:`, `s3p:`, presigned PUT/GET) and the new database fields/models (`Post.category`, `Post.moderationStatus`, `Tag`, `PostTag`, `UserInterest`, `PostEmbedding`, `UserVector`) prior to modifying `schema.prisma`. No breaking API endpoint or `visiblePostWhere` changes.
+- **Prisma schema & migration (`apps/api/prisma/`):**
+  - `schema.prisma`: added `category` (`String?`) and `moderationStatus` (`String @default("APPROVED")`) plus indexes and relations on `Post`; added relations on `User`; added `Tag`, `PostTag`, `UserInterest`, `PostEmbedding` (`Unsupported("vector(768)")`), and `UserVector` (`Unsupported("vector(768)")`). Regenerated Prisma Client (`src/generated/prisma`).
+  - `migrations/20261217163500_add_moderation_personalization_schema/migration.sql`: new additive migration with `CREATE EXTENSION IF NOT EXISTS vector;`, `ALTER TABLE "Post"`, `CREATE TABLE` for the 5 new models, foreign keys, indexes, and `CREATE INDEX "PostEmbedding_embedding_hnsw_idx" ON "PostEmbedding" USING hnsw ("embedding" vector_cosine_ops);`. None of the 17 existing migration directories were modified.
+
+### Checks
+
+- `npx.cmd prisma validate` (in `apps/api`): passed.
+- `npx.cmd prisma generate` (in `apps/api`): passed (Generated Prisma Client 7.10.0 to `src/generated/prisma`).
+- `pnpm.cmd run typecheck` (`tsc --noEmit` in `apps/api`): passed with 0 errors.
+- `pnpm.cmd run build` (`nest build` in `apps/api`): passed with 0 errors.
+- Compiled storage verification (`node -e` against `apps/api/dist/src/modules/storage/`): verified R2 `resolveMediaUrls()` (`s3:`, `s3p:`, plain text untouched, `auto` region, no checksum query params), `MediaUrlInterceptor` HTTP and non-HTTP guard, `createUploadUrl()` presigned PUT URL, `StorageService.onModuleInit()` skipping `AccessDenied` without crashing, and local MinIO `10.0.2.2` host rewriting + bucket/policy creation (with mocked `client.send`).
+- Online Supabase DB migration apply (`prisma migrate deploy`): **not run** (per Phase 1 scope, SQL migration created locally only).
+
+### Platforms run
+
+- Backend API build, Prisma generation, and Node storage verification only. **Android: not run. iPhone: not run.**
+
+### Files
+
+- `apps/api/src/modules/storage/media-url.ts`
+- `apps/api/src/modules/storage/media-url.interceptor.ts`
+- `apps/api/src/modules/storage/storage.service.ts`
+- `docs/api-contract.md`
+- `apps/api/prisma/schema.prisma`
+- `apps/api/prisma/migrations/20261217163500_add_moderation_personalization_schema/migration.sql`
+- `docs/change.md`

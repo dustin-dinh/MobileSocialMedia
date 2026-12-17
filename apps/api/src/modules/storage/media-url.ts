@@ -10,34 +10,68 @@ export const MEDIA_PREFIX = 's3:';
 export const PRIVATE_MEDIA_PREFIX = 's3p:';
 const PRIVATE_URL_TTL_SECONDS = 3600;
 
-const LOOPBACK_HOSTS = ['localhost', '127.0.0.1'];
+const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '::1', '[::1]'];
+
+export function storageEndpoint(): string {
+    return new URL(process.env.S3_ENDPOINT?.trim() || 'http://localhost:9000').origin;
+}
+
+export function storageRegion(): string {
+    return process.env.S3_REGION?.trim() || 'us-east-1';
+}
 
 export function storageBucket(): string {
-    return process.env.S3_BUCKET ?? 'social-media';
+    return process.env.S3_BUCKET?.trim() || 'social-media';
 }
 
 export function privateStorageBucket(): string {
     // `||`: an empty S3_PRIVATE_BUCKET= line in .env means "use the default".
-    return process.env.S3_PRIVATE_BUCKET || `${storageBucket()}-private`;
+    return process.env.S3_PRIVATE_BUCKET?.trim() || `${storageBucket()}-private`;
+}
+
+function s3AccessKeyId(): string {
+    return (process.env.S3_ACCESS_KEY_ID || process.env.S3_ACCESS_KEY || '').trim();
+}
+
+function s3SecretAccessKey(): string {
+    return (process.env.S3_SECRET_ACCESS_KEY || process.env.S3_SECRET_KEY || '').trim();
+}
+
+export function isLoopbackEndpoint(endpoint: string): boolean {
+    return LOOPBACK_HOSTS.includes(new URL(endpoint).hostname);
+}
+
+export function isCloudflareR2Endpoint(endpoint: string): boolean {
+    return new URL(endpoint).hostname.endsWith('.r2.cloudflarestorage.com');
 }
 
 const clients = new Map<string, S3Client>();
 
 export function s3Client(endpoint: string): S3Client {
-    let client = clients.get(endpoint);
+    const normalizedEndpoint = new URL(endpoint).origin;
+    const region = storageRegion();
+    const accessKeyId = s3AccessKeyId();
+    const secretAccessKey = s3SecretAccessKey();
+    const cacheKey = `${normalizedEndpoint}|${region}|${accessKeyId}`;
+    let client = clients.get(cacheKey);
 
     if (!client) {
         client = new S3Client({
-            endpoint,
-            region: process.env.S3_REGION ?? 'us-east-1',
-            // MinIO không dùng tên miền theo bucket.
+            endpoint: normalizedEndpoint,
+            region,
+            // Cần thiết cho cả MinIO (không hỗ trợ virtual-hosted) lẫn Cloudflare R2
+            // (chứng chỉ TLS chỉ khớp *.r2.cloudflarestorage.com theo dạng path-style).
             forcePathStyle: true,
+            // Bắt buộc với @aws-sdk/client-s3 >= 3.729 khi dùng Cloudflare R2:
+            // tránh tự gắn x-amz-checksum-crc32=AAAAAA== / x-amz-checksum-mode=ENABLED vào Presigned PUT/GET URL.
+            requestChecksumCalculation: 'WHEN_REQUIRED',
+            responseChecksumValidation: 'WHEN_REQUIRED',
             credentials: {
-                accessKeyId: process.env.S3_ACCESS_KEY ?? '',
-                secretAccessKey: process.env.S3_SECRET_KEY ?? '',
+                accessKeyId,
+                secretAccessKey,
             },
         });
-        clients.set(endpoint, client);
+        clients.set(cacheKey, client);
     }
 
     return client;
@@ -46,10 +80,13 @@ export function s3Client(endpoint: string): S3Client {
 // Địa chỉ kho lưu trữ mà client gọi được. MinIO chạy cùng máy với API, nên khi S3_ENDPOINT
 // là localhost thì dùng lại đúng host mà client vừa dùng để gọi API.
 export function publicEndpoint(requestHost?: string): string {
-    const endpoint = new URL(process.env.S3_ENDPOINT ?? 'http://localhost:9000');
+    const endpoint = new URL(storageEndpoint());
 
     if (requestHost && LOOPBACK_HOSTS.includes(endpoint.hostname)) {
-        endpoint.hostname = requestHost.split(':')[0];
+        const host = requestHost.trim().split(':')[0];
+        if (host) {
+            endpoint.hostname = host;
+        }
     }
 
     return endpoint.origin;
@@ -57,7 +94,7 @@ export function publicEndpoint(requestHost?: string): string {
 
 // S3_PUBLIC_URL (CDN hoặc tên miền riêng) được ưu tiên khi có.
 function publicBase(requestHost?: string): string {
-    const fixed = process.env.S3_PUBLIC_URL?.replace(/\/+$/, '');
+    const fixed = process.env.S3_PUBLIC_URL?.trim().replace(/\/+$/, '');
 
     return fixed || `${publicEndpoint(requestHost)}/${storageBucket()}`;
 }
@@ -104,7 +141,7 @@ export async function resolveMediaUrls<T>(value: T, requestHost?: string): Promi
             }
 
             return node.startsWith(MEDIA_PREFIX)
-                ? `${base}/${node.slice(MEDIA_PREFIX.length)}`
+                ? `${base}/${node.slice(MEDIA_PREFIX.length).replace(/^\/+/, '')}`
                 : node;
         }
 
