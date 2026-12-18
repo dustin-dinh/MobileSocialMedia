@@ -19,6 +19,10 @@ import { FeedQueryDto } from './dto/feed-query.dto';
 import { v4 as uuidv4 } from 'uuid';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+    HomeFeedRankable,
+    RecommendationService,
+} from '../personalization/recommendation.service';
 import { UserProfileTrackerService } from '../personalization/user-profile-tracker.service';
 import {
     activeUserWhere,
@@ -46,7 +50,14 @@ export class PostsService {
         private readonly imageModeration: ImageModerationService,
         private readonly contentIntelligence: ContentIntelligenceService,
         private readonly userProfileTracker: UserProfileTrackerService,
+        private readonly recommendationService?: RecommendationService,
     ) { }
+
+    private get recommender(): RecommendationService {
+        return (
+            this.recommendationService ?? new RecommendationService(this.prisma)
+        );
+    }
 
     // Ảnh bài viết: chấm nhạy cảm (cùng mô hình, ngưỡng và chính sách thiếu mô hình như ảnh tin nhắn) rồi lưu
     // vào bucket riêng tư, để ảnh bài "Bạn bè"/"Chỉ mình tôi" không mở được bằng đường link trần.
@@ -382,10 +393,113 @@ export class PostsService {
                 b.id.localeCompare(a.id),
         );
 
+        const pageItems = allItems.slice(skip, skip + limit);
+
+        if (page === 1 && pageItems.length > 1) {
+            const pagePostIds = [
+                ...new Set(
+                    pageItems
+                        .map((item) =>
+                            item.type === 'POST'
+                                ? item.id
+                                : item.originalPost.available && item.originalPost.id
+                                    ? item.originalPost.id
+                                    : null,
+                        )
+                        .filter((id): id is string => Boolean(id)),
+                ),
+            ];
+
+            const tagMap = await this.loadPostTagSlugs(pagePostIds);
+            const rankables: HomeFeedRankable<(typeof pageItems)[number]>[] =
+                pageItems.map((item) => {
+                    if (item.type === 'POST') {
+                        return {
+                            item,
+                            postId: item.id,
+                            authorId: item.author.id,
+                            targetAuthorId: item.author.id,
+                            category: item.category ?? null,
+                            tagSlugs: tagMap.get(item.id) ?? [],
+                            createdAt: new Date(item.createdAt),
+                            id: item.id,
+                            isOwnPost: item.author.id === userId,
+                            engagementRaw:
+                                item.likeCount +
+                                2 * item.commentsCount +
+                                3 * item.repostsCount,
+                        };
+                    }
+
+                    const orig = item.originalPost;
+                    const origId = orig.available && orig.id ? orig.id : null;
+                    const origAuthorId =
+                        orig.available && orig.author
+                            ? orig.author.id
+                            : item.repostedBy.id;
+                    const origCategory =
+                        orig.available && 'category' in orig
+                            ? (orig.category ?? null)
+                            : null;
+                    const origEngagement = orig.available
+                        ? (orig.likeCount ?? 0) +
+                          2 * (orig.commentsCount ?? 0) +
+                          3 * ('repostsCount' in orig ? (orig.repostsCount ?? 0) : 0)
+                        : 0;
+
+                    return {
+                        item,
+                        postId: origId ?? item.id,
+                        authorId: item.repostedBy.id,
+                        targetAuthorId: origAuthorId,
+                        category: origCategory,
+                        tagSlugs: origId ? (tagMap.get(origId) ?? []) : [],
+                        createdAt: new Date(item.createdAt),
+                        id: item.id,
+                        isOwnPost: item.repostedBy.id === userId,
+                        engagementRaw: origEngagement,
+                    };
+                });
+
+            return {
+                data: await this.recommender.rankHomeFeedPage(userId, rankables),
+                meta: pageMeta(page, limit, totalPosts + totalReposts),
+            };
+        }
+
         return {
-            data: allItems.slice(skip, skip + limit),
+            data: pageItems,
             meta: pageMeta(page, limit, totalPosts + totalReposts),
         };
+    }
+
+    private async loadPostTagSlugs(
+        postIds: string[],
+    ): Promise<Map<string, string[]>> {
+        const map = new Map<string, string[]>();
+        if (postIds.length === 0 || !this.prisma.postTag?.findMany) {
+            return map;
+        }
+
+        try {
+            const rows = await this.prisma.postTag.findMany({
+                where: { postId: { in: postIds } },
+                select: {
+                    postId: true,
+                    tag: { select: { slug: true } },
+                },
+            });
+
+            for (const row of rows) {
+                const list = map.get(row.postId) ?? [];
+                list.push(row.tag.slug);
+                map.set(row.postId, list);
+            }
+        } catch {
+            // Bảng tag chưa sẵn sàng hoặc lỗi đọc -> bỏ qua để không ảnh hưởng bảng tin.
+        }
+
+        return map;
     }
 
     async update(
