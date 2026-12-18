@@ -19,6 +19,7 @@ import { FeedQueryDto } from './dto/feed-query.dto';
 import { v4 as uuidv4 } from 'uuid';
 import { UpdatePostDto } from './dto/update-post.dto';
 import { NotificationsService } from '../notifications/notifications.service';
+import { UserProfileTrackerService } from '../personalization/user-profile-tracker.service';
 import {
     activeUserWhere,
     authorSelect,
@@ -44,6 +45,7 @@ export class PostsService {
         private readonly notificationsService: NotificationsService,
         private readonly imageModeration: ImageModerationService,
         private readonly contentIntelligence: ContentIntelligenceService,
+        private readonly userProfileTracker: UserProfileTrackerService,
     ) { }
 
     // Ảnh bài viết: chấm nhạy cảm (cùng mô hình, ngưỡng và chính sách thiếu mô hình như ảnh tin nhắn) rồi lưu
@@ -633,6 +635,7 @@ export class PostsService {
                 recipientId: post.authorId,
                 postId,
             });
+            this.userProfileTracker.scheduleTrack(userId, postId, 'REPOST');
         }
 
         return {
@@ -660,10 +663,13 @@ export class PostsService {
     async setSaved(postId: string, userId: string, saved: boolean) {
         if (saved) {
             await this.requireVisible(postId, userId);
-            await this.prisma.save.createMany({
+            const created = await this.prisma.save.createMany({
                 data: [{ userId, postId }],
                 skipDuplicates: true,
             });
+            if (created.count > 0) {
+                this.userProfileTracker.scheduleTrack(userId, postId, 'SAVE');
+            }
         } else {
             await this.prisma.save.deleteMany({ where: { userId, postId } });
         }
@@ -671,13 +677,21 @@ export class PostsService {
         return { data: { isSaved: saved } };
     }
 
-    async setHidden(postId: string, userId: string, hidden: boolean) {
+    async setHidden(
+        postId: string,
+        userId: string,
+        hidden: boolean,
+        action: 'HIDE' | 'NOT_INTERESTED' = 'HIDE',
+    ) {
         if (hidden) {
             await this.requireVisible(postId, userId);
-            await this.prisma.hiddenPost.createMany({
+            const created = await this.prisma.hiddenPost.createMany({
                 data: [{ userId, postId }],
                 skipDuplicates: true,
             });
+            if (created.count > 0) {
+                this.userProfileTracker.scheduleTrack(userId, postId, action);
+            }
         } else {
             await this.prisma.hiddenPost.deleteMany({
                 where: { userId, postId },

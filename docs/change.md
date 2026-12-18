@@ -2034,3 +2034,54 @@ Execute Phase 2 only: add shared 15 core categories, implement asynchronous 2-in
 - `apps/api/scripts/content-intelligence.test.cjs`
 - `docs/api-contract.md`
 - `docs/change.md`
+
+## 2026-12-18 - Phase 3: Shared Personalization Signal Tracker (UserInterest & UserVector)
+
+### Task
+
+Execute Phase 3 only: build `PersonalizationModule` (`UserProfileTrackerService`) to track Post and Reels interactions into `UserInterest` and `UserVector` asynchronously without altering feed ranking (Phase 4), `apps/mobile/`, `.env`, or any Prisma migrations.
+
+### Changed
+
+- **Personalization (`apps/api/src/modules/personalization/`):**
+  - `user-profile-tracker.service.ts` (new): depends only on `PrismaService`; defines `INTERACTION_WEIGHTS` (`COMPLETE: +3`, `LIKE: +4`, `REPLAY: +5`, `COMMENT: +5`, `SAVE: +6`, `REPOST: +7`, `SKIP: -2`, `HIDE: -10`, `NOT_INTERESTED: -10`). Implements `scheduleTrack()` (fire-and-forget) and `trackInteraction()` (skipping missing/deleted/self-authored posts, applying 14-day half-life decay and `[-50, 200]` clamping for `CATEGORY`, `TAG`, and `AUTHOR` in `UserInterest`, and initializing or `0.8/0.2` blending + L2 unit-normalizing 768-dim vectors in `UserVector` via `$queryRaw`/`$executeRaw` when `delta >= 3` and `PostEmbedding` exists).
+  - `personalization.module.ts` (new): imports `PrismaModule`, provides and exports `UserProfileTrackerService`.
+  - `apps/api/src/app.module.ts`: registered `PersonalizationModule` while keeping `SearchModule` before `UsersModule`.
+- **Interaction hooks (response shapes unchanged):**
+  - `reels.module.ts` & `reels.service.ts`: deduplicates `eventId`s both within the batch and against existing `ContentInteraction` rows before `createMany`, then calls `scheduleTrack()` only for newly inserted events of types `COMPLETE`, `REPLAY`, `SKIP`, `NOT_INTERESTED`, `LIKE`, `SAVE`.
+  - `likes.module.ts` & `likes.service.ts`: calls `scheduleTrack(userId, postId, 'LIKE')` only when a new `Like` row is created (`created.count > 0`, not when changing reaction type).
+  - `comments.module.ts` & `comments.service.ts`: calls `scheduleTrack(userId, postId, 'COMMENT')` after creating a top-level comment or reply.
+  - `posts.module.ts`, `posts.service.ts` & `posts.controller.ts`: calls `scheduleTrack()` on newly created `SAVE`, `REPOST`, `HIDE`, and `NOT_INTERESTED` actions (`created.count > 0`).
+- **Docs & Tests:**
+  - `docs/api-contract.md`: documented Phase 3 internal tracking behavior and contract stability.
+  - `apps/api/scripts/user-profile-tracker.test.cjs` (new): standalone Node test script verifying weights, 14-day half-life decay, `[-50, 200]` clamping, skipping missing/deleted/self-authored posts, `UserInterest` updates, 768-dim `UserVector` init + `0.8/0.2` L2 blending, DB/vector error resilience, and duplicate-prevention hooks across `ReelsService`, `LikesService`, `CommentsService`, and `PostsService`.
+
+### Checks
+
+- `pnpm.cmd run typecheck` (`tsc --noEmit` in `apps/api`): passed with 0 errors.
+- `pnpm.cmd run build` (`nest build` in `apps/api`): passed with 0 errors.
+- `node apps/api/scripts/user-profile-tracker.test.cjs`: passed (`ALL PHASE 3 TESTS PASSED`).
+- `node apps/api/scripts/content-intelligence.test.cjs`: passed (`ALL PHASE 2 TESTS PASSED`).
+- Live DB + pgvector integration test: **not run** (verified with mocked Prisma/service unit tests).
+
+### Platforms run
+
+- Backend API build, TypeScript check, and Node mock unit tests only. **Android: not run. iPhone: not run.**
+
+### Files
+
+- `apps/api/src/modules/personalization/user-profile-tracker.service.ts`
+- `apps/api/src/modules/personalization/personalization.module.ts`
+- `apps/api/src/app.module.ts`
+- `apps/api/src/modules/reels/reels.module.ts`
+- `apps/api/src/modules/reels/reels.service.ts`
+- `apps/api/src/modules/likes/likes.module.ts`
+- `apps/api/src/modules/likes/likes.service.ts`
+- `apps/api/src/modules/comments/comments.module.ts`
+- `apps/api/src/modules/comments/comments.service.ts`
+- `apps/api/src/modules/posts/posts.module.ts`
+- `apps/api/src/modules/posts/posts.service.ts`
+- `apps/api/src/modules/posts/posts.controller.ts`
+- `apps/api/scripts/user-profile-tracker.test.cjs`
+- `docs/api-contract.md`
+- `docs/change.md`

@@ -10,8 +10,21 @@ import {
     visiblePostWhere,
 } from '../posts/post-view';
 import { StorageService } from '../storage/storage.service';
+import {
+    InteractionAction,
+    UserProfileTrackerService,
+} from '../personalization/user-profile-tracker.service';
 import { InteractionEventDto } from './dto/interactions.dto';
 import { UploadUrlDto } from './dto/upload-url.dto';
+
+const TRACKABLE_REEL_EVENTS = new Set<InteractionAction>([
+    'COMPLETE',
+    'REPLAY',
+    'SKIP',
+    'NOT_INTERESTED',
+    'LIKE',
+    'SAVE',
+]);
 
 // Giới hạn tệp tải lên; phía mobile kiểm tra cùng con số trước khi tải.
 export const UPLOAD_LIMITS = {
@@ -47,6 +60,7 @@ export class ReelsService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly storageService: StorageService,
+        private readonly userProfileTracker: UserProfileTrackerService,
     ) { }
 
     async createUploadUrl(userId: string, dto: UploadUrlDto, requestHost: string) {
@@ -179,26 +193,64 @@ export class ReelsService {
         });
         const existingIds = new Set(existing.map((post) => post.id));
 
-        await this.prisma.contentInteraction.createMany({
-            data: events
-                .filter((event) => existingIds.has(event.postId))
-                .map((event) => ({
-                    id: event.eventId,
-                    userId,
-                    postId: event.postId,
-                    mediaId: event.mediaId ?? null,
-                    eventType: event.eventType,
-                    watchMs: event.watchMs ?? null,
-                    durationMs: event.durationMs ?? null,
-                    surface: event.surface,
-                    requestId: event.requestId ?? null,
-                    position: event.position ?? null,
-                    ...(event.createdAt
-                        ? { createdAt: new Date(event.createdAt) }
-                        : {}),
-                })),
+        const seenEventIds = new Set<string>();
+        const validEvents: InteractionEventDto[] = [];
+        for (const event of events) {
+            if (!existingIds.has(event.postId) || seenEventIds.has(event.eventId)) {
+                continue;
+            }
+            seenEventIds.add(event.eventId);
+            validEvents.push(event);
+        }
+
+        if (validEvents.length === 0) {
+            return;
+        }
+
+        // Chỉ kích hoạt tracker cho các eventId thực sự mới chèn, tránh cộng điểm lặp khi client gửi lại.
+        const existingInteractions = await this.prisma.contentInteraction.findMany({
+            where: { id: { in: validEvents.map((event) => event.eventId) } },
+            select: { id: true },
+        });
+        const alreadyStoredIds = new Set(existingInteractions.map((row) => row.id));
+        const freshEvents = validEvents.filter(
+            (event) => !alreadyStoredIds.has(event.eventId),
+        );
+
+        if (freshEvents.length === 0) {
+            return;
+        }
+
+        const created = await this.prisma.contentInteraction.createMany({
+            data: freshEvents.map((event) => ({
+                id: event.eventId,
+                userId,
+                postId: event.postId,
+                mediaId: event.mediaId ?? null,
+                eventType: event.eventType,
+                watchMs: event.watchMs ?? null,
+                durationMs: event.durationMs ?? null,
+                surface: event.surface,
+                requestId: event.requestId ?? null,
+                position: event.position ?? null,
+                ...(event.createdAt
+                    ? { createdAt: new Date(event.createdAt) }
+                    : {}),
+            })),
             // Thiết bị gửi lại lô cũ khi mất mạng: cùng eventId thì không ghi lần hai.
             skipDuplicates: true,
         });
+
+        if (created.count > 0) {
+            for (const event of freshEvents) {
+                if (TRACKABLE_REEL_EVENTS.has(event.eventType as InteractionAction)) {
+                    this.userProfileTracker.scheduleTrack(
+                        userId,
+                        event.postId,
+                        event.eventType as InteractionAction,
+                    );
+                }
+            }
+        }
     }
 }

@@ -19,6 +19,7 @@ import { MessagesModule } from "./modules/messages/messages.module";
 import { StoriesModule } from "./modules/stories/stories.module";
 import { AdminModule } from "./modules/admin/admin.module";
 import { ModerationModule } from "./modules/moderation/moderation.module";
+import { PersonalizationModule } from "./modules/personalization/personalization.module";
 import { MediaUrlInterceptor } from "./modules/storage/media-url.interceptor";
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { MediaUrlInterceptor } from "./modules/storage/media-url.interceptor";
     }),
     PrismaModule,
     ModerationModule,
+    PersonalizationModule,
     // SearchModule must register before UsersModule: both serve `users/...`,
     // and `GET users/search` would otherwise be captured by `GET users/:id`.
     SearchModule,

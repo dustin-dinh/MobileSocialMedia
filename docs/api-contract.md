@@ -645,3 +645,16 @@ After `POST /posts` or `POST /posts/media` succeeds and persists the post, `Cont
 - **Admin resolution (`POST /admin/reports/:id/resolve` for `POST`):**
   - `DISMISS`: restores `Post.moderationStatus` from `"PENDING"` back to `"APPROVED"`.
   - `REMOVE_CONTENT`: sets `deletedAt` and `Post.moderationStatus = "REJECTED"`.
+
+## Phase 3: Shared Personalization Signal Tracking (2026-12-18)
+
+### API contract stability
+
+- **No endpoint or payload changes:** 100% of existing REST and Socket.IO endpoint paths, request payloads, and response shapes remain unchanged. Feed/Reels ranking algorithms are unchanged (Phase 4).
+
+### Internal background tracking (`UserProfileTrackerService`)
+
+- Triggered asynchronously (fire-and-forget, never delaying or failing API responses) from `POST /interactions` (`COMPLETE`, `REPLAY`, `SKIP`, `NOT_INTERESTED`, `LIKE`, `SAVE` — only for newly inserted `eventId`s), `POST /posts/:id/like` (only on first reaction creation), `POST /posts/:id/comments`, `POST /comments/:id/replies`, and `POST /posts/:id/{save,repost,hide,not-interested}` (only on newly created rows).
+- Skips missing, soft-deleted, and self-authored posts (`post.authorId === userId`).
+- Updates `UserInterest` (`CATEGORY`, `TAG`, `AUTHOR`) with 14-day half-life time decay (`oldScore * 0.5^(daysElapsed/14) + delta`), clamped to `[-50, 200]`.
+- When `delta >= 3` and `PostEmbedding` exists, initializes `UserVector` with the L2-normalized post embedding or updates it via `0.8 * oldVector + 0.2 * postVector` followed by L2 unit-norm normalization (768 dimensions).
