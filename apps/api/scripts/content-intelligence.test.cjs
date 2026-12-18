@@ -169,8 +169,9 @@ async function testGeminiSuccessAndIdempotentTagCount() {
         fetchCalls.push({ url, headers: init.headers, body });
 
         if (url.includes(':generateContent')) {
+            assert.ok(url.includes('gemini-3.5-flash-lite:generateContent'));
             assert.equal(body.generationConfig.responseMimeType, 'application/json');
-            assert.ok(body.contents[0].parts.some((p) => p.inline_data && p.inline_data.mime_type === 'image/jpeg'));
+            assert.ok(body.contents[0].parts.some((p) => p.inlineData && p.inlineData.mimeType === 'image/jpeg'));
             return {
                 ok: true,
                 status: 200,
@@ -452,6 +453,128 @@ async function testFallbacksMissingKeyAndBadEmbedding() {
     }
 }
 
+async function testHttp400WithImageRetriesTextOnlyAndRunsOnnxFallback() {
+    const postFixture = {
+        id: 'post_http400_retry',
+        content: 'Review quán bún bò Huế siêu ngon #BunBoHue',
+        deletedAt: null,
+        moderationStatus: 'APPROVED',
+        category: null,
+        media: [
+            {
+                id: 'media_corrupt_img',
+                type: 'image',
+                url: 's3p:posts/u1/corrupt.jpg',
+                thumbnailUrl: null,
+                sensitive: false,
+            },
+        ],
+    };
+
+    const mock = createPrismaMock(postFixture);
+    const storageMock = {
+        async getObjectBuffer() {
+            return { buffer: Buffer.from('corrupt-image-bytes'), contentType: 'image/jpeg' };
+        },
+    };
+    let onnxCalls = 0;
+    const onnxMock = {
+        status: () => 'ready',
+        async classify() {
+            onnxCalls += 1;
+            return { sensitive: true };
+        },
+    };
+
+    const flashRequests = [];
+    const originalFetch = global.fetch;
+    global.fetch = async (url, init) => {
+        const body = JSON.parse(init.body);
+        if (url.includes(':generateContent')) {
+            flashRequests.push(body.contents[0].parts);
+            if (flashRequests.length === 1) {
+                assert.equal(body.contents[0].parts.length, 2);
+                assert.ok(body.contents[0].parts[1].inlineData);
+                return {
+                    ok: false,
+                    status: 400,
+                    async text() {
+                        return 'Unable to process input image.';
+                    },
+                };
+            }
+
+            assert.equal(body.contents[0].parts.length, 1);
+            assert.equal(typeof body.contents[0].parts[0].text, 'string');
+            return {
+                ok: true,
+                status: 200,
+                async json() {
+                    return {
+                        candidates: [
+                            {
+                                content: {
+                                    parts: [
+                                        {
+                                            text: JSON.stringify({
+                                                moderation: {
+                                                    status: 'APPROVED',
+                                                    nsfwScore: 0.01,
+                                                    violenceScore: 0.0,
+                                                    sensitive: false,
+                                                    reason: null,
+                                                },
+                                                classification: {
+                                                    primaryCategory: 'AM_THUC',
+                                                    autoTags: ['bun-bo-hue', 'am-thuc-viet'],
+                                                    visualSummary: 'Bài viết đánh giá món bún bò Huế.',
+                                                },
+                                            }),
+                                        },
+                                    ],
+                                },
+                            },
+                        ],
+                    };
+                },
+            };
+        }
+
+        return {
+            ok: true,
+            status: 200,
+            async json() {
+                return { embedding: { values: new Array(768).fill(0.02) } };
+            },
+        };
+    };
+
+    try {
+        const service = new ContentIntelligenceService(
+            mock.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key' }),
+            storageMock,
+            onnxMock,
+        );
+        await service.analyzePost('post_http400_retry');
+
+        assert.equal(flashRequests.length, 2);
+        assert.equal(mock.postUpdates.length, 1);
+        assert.deepEqual(mock.postUpdates[0].data, { category: 'AM_THUC' });
+        assert.equal(onnxCalls, 1);
+        assert.equal(mock.mediaUpdates.length, 1);
+        assert.deepEqual(mock.mediaUpdates[0], {
+            where: { id: { in: ['media_corrupt_img'] } },
+            data: { sensitive: true },
+        });
+        assert.equal(mock.tagStore.get('bunbohue').postCount, 1);
+        assert.equal(mock.tagStore.get('bun-bo-hue').postCount, 1);
+        assert.equal(mock.executeRawCalls.length, 1);
+    } finally {
+        global.fetch = originalFetch;
+    }
+}
+
 async function testReportThresholdAdminVisibilityAndReels() {
     // 1. ReportsService: 3 distinct reporters auto-set Post.moderationStatus = PENDING
     const openReports = new Map();
@@ -558,6 +681,7 @@ async function testReportThresholdAdminVisibilityAndReels() {
     await testGeminiSuccessAndIdempotentTagCount();
     await testGeminiViolationDowngradesStatusAndFlagsSensitive();
     await testFallbacksMissingKeyAndBadEmbedding();
+    await testHttp400WithImageRetriesTextOnlyAndRunsOnnxFallback();
     await testReportThresholdAdminVisibilityAndReels();
     console.log('ALL PHASE 2 TESTS PASSED');
 })();

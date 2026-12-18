@@ -7,7 +7,7 @@ import { CORE_CATEGORIES, CoreCategory, normalizeCoreCategory } from './core-cat
 import { ImageModerationService } from './image-moderation.service';
 import { hasScamWarning, normalizeVietnamese } from './text-safety';
 
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_GEMINI_EMBEDDING_MODEL = 'gemini-embedding-001';
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const FLASH_TIMEOUT_MS = 15_000;
@@ -97,6 +97,14 @@ function stripJsonFences(text: string): string {
         .trim();
 }
 
+async function readErrorSnippet(response: Response): Promise<string> {
+    const raw =
+        typeof response.text === 'function'
+            ? await response.text().catch(() => '')
+            : '';
+    return raw.replace(/\s+/g, ' ').trim().slice(0, 300);
+}
+
 @Injectable()
 export class ContentIntelligenceService {
     private readonly logger = new Logger(ContentIntelligenceService.name);
@@ -156,11 +164,14 @@ export class ContentIntelligenceService {
                 this.configService.get<string>('GEMINI_EMBEDDING_MODEL')?.trim() ||
                 DEFAULT_GEMINI_EMBEDDING_MODEL;
 
-            let aiResult: GeminiAnalysisResult | null = null;
+            let flashOutcome: {
+                result: GeminiAnalysisResult;
+                textOnlyFallback: boolean;
+            } | null = null;
 
             // Bước B: Gọi Gemini Flash 2-trong-1 (kiểm duyệt + phân loại). Lỗi/thiếu key -> fallback cục bộ.
             if (apiKey) {
-                aiResult = await this.callGeminiFlash(
+                flashOutcome = await this.callGeminiFlash(
                     apiKey,
                     flashModel,
                     post.content,
@@ -173,6 +184,7 @@ export class ContentIntelligenceService {
                 );
             }
 
+            const aiResult = flashOutcome?.result ?? null;
             let resolvedCategory: CoreCategory | null = normalizeCoreCategory(post.category);
             let visualSummary = '';
             let autoTags: string[] = [];
@@ -189,6 +201,11 @@ export class ContentIntelligenceService {
                     aiResult,
                     visualAssets,
                 );
+
+                // Nếu chỉ fallback text-only thành công sau lỗi ảnh HTTP 400, vẫn chạy ONNX cục bộ cho cờ sensitive.
+                if (flashOutcome?.textOnlyFallback && visualAssets.length > 0) {
+                    await this.applyLocalFallbackModeration(visualAssets);
+                }
             } else {
                 await this.applyLocalFallbackModeration(visualAssets);
             }
@@ -259,13 +276,35 @@ export class ContentIntelligenceService {
         return assets;
     }
 
+    private async sendFlashRequest(
+        url: string,
+        apiKey: string,
+        parts: Record<string, unknown>[],
+    ): Promise<Response> {
+        return fetch(url, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-goog-api-key': apiKey,
+            },
+            body: JSON.stringify({
+                contents: [{ parts }],
+                generationConfig: {
+                    responseMimeType: 'application/json',
+                    temperature: 0.1,
+                },
+            }),
+            signal: AbortSignal.timeout(FLASH_TIMEOUT_MS),
+        });
+    }
+
     private async callGeminiFlash(
         apiKey: string,
         model: string,
         caption: string | null,
         scamHint: boolean,
         visualAssets: FetchedVisualAsset[],
-    ): Promise<GeminiAnalysisResult | null> {
+    ): Promise<{ result: GeminiAnalysisResult; textOnlyFallback: boolean } | null> {
         const prompt = [
             'Bạn là hệ thống kiểm duyệt nội dung và phân loại chủ đề cho mạng xã hội tiếng Việt (18+).',
             'Hãy phân tích nội dung bài viết (chữ và hình ảnh đính kèm nếu có) và trả về DUY NHẤT JSON hợp lệ theo schema sau:',
@@ -295,8 +334,8 @@ export class ContentIntelligenceService {
         const parts: Record<string, unknown>[] = [{ text: prompt }];
         for (const asset of visualAssets) {
             parts.push({
-                inline_data: {
-                    mime_type: asset.mimeType,
+                inlineData: {
+                    mimeType: asset.mimeType,
                     data: asset.buffer.toString('base64'),
                 },
             });
@@ -305,27 +344,34 @@ export class ContentIntelligenceService {
         const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
 
         try {
-            const response = await fetch(url, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'x-goog-api-key': apiKey,
-                },
-                body: JSON.stringify({
-                    contents: [{ parts }],
-                    generationConfig: {
-                        responseMimeType: 'application/json',
-                        temperature: 0.1,
-                    },
-                }),
-                signal: AbortSignal.timeout(FLASH_TIMEOUT_MS),
-            });
+            let response = await this.sendFlashRequest(url, apiKey, parts);
+            let textOnlyFallback = false;
 
             if (!response.ok) {
-                this.logger.warn(
-                    `Gemini Flash returned HTTP ${response.status}; falling back to local moderation.`,
-                );
-                return null;
+                const snippet = await readErrorSnippet(response);
+                const detail = snippet ? `: ${snippet}` : '';
+
+                if (response.status === 400 && visualAssets.length > 0) {
+                    this.logger.warn(
+                        `Gemini Flash returned HTTP 400 with attached media${detail}; retrying once with text-only prompt.`,
+                    );
+                    textOnlyFallback = true;
+                    response = await this.sendFlashRequest(url, apiKey, [{ text: prompt }]);
+
+                    if (!response.ok) {
+                        const retrySnippet = await readErrorSnippet(response);
+                        const retryDetail = retrySnippet ? `: ${retrySnippet}` : '';
+                        this.logger.warn(
+                            `Gemini Flash text-only retry returned HTTP ${response.status}${retryDetail}; falling back to local moderation.`,
+                        );
+                        return null;
+                    }
+                } else {
+                    this.logger.warn(
+                        `Gemini Flash returned HTTP ${response.status}${detail}; falling back to local moderation.`,
+                    );
+                    return null;
+                }
             }
 
             const payload = (await response.json()) as {
@@ -376,27 +422,30 @@ export class ContentIntelligenceService {
             }
 
             return {
-                moderation: {
-                    status: parseModerationStatus(parsed.moderation?.status),
-                    nsfwScore: clampScore(parsed.moderation?.nsfwScore),
-                    violenceScore: clampScore(parsed.moderation?.violenceScore),
-                    sensitive: Boolean(parsed.moderation?.sensitive),
-                    reason:
-                        typeof parsed.moderation?.reason === 'string' &&
-                            parsed.moderation.reason.trim()
-                            ? parsed.moderation.reason.trim()
-                            : null,
+                result: {
+                    moderation: {
+                        status: parseModerationStatus(parsed.moderation?.status),
+                        nsfwScore: clampScore(parsed.moderation?.nsfwScore),
+                        violenceScore: clampScore(parsed.moderation?.violenceScore),
+                        sensitive: Boolean(parsed.moderation?.sensitive),
+                        reason:
+                            typeof parsed.moderation?.reason === 'string' &&
+                                parsed.moderation.reason.trim()
+                                ? parsed.moderation.reason.trim()
+                                : null,
+                    },
+                    classification: {
+                        primaryCategory: normalizeCoreCategory(
+                            parsed.classification?.primaryCategory,
+                        ),
+                        autoTags: normalizedAutoTags,
+                        visualSummary:
+                            typeof parsed.classification?.visualSummary === 'string'
+                                ? parsed.classification.visualSummary.trim()
+                                : '',
+                    },
                 },
-                classification: {
-                    primaryCategory: normalizeCoreCategory(
-                        parsed.classification?.primaryCategory,
-                    ),
-                    autoTags: normalizedAutoTags,
-                    visualSummary:
-                        typeof parsed.classification?.visualSummary === 'string'
-                            ? parsed.classification.visualSummary.trim()
-                            : '',
-                },
+                textOnlyFallback,
             };
         } catch (error) {
             this.logger.warn(
@@ -589,8 +638,10 @@ export class ContentIntelligenceService {
             });
 
             if (!response.ok) {
+                const snippet = await readErrorSnippet(response);
+                const detail = snippet ? `: ${snippet}` : '';
                 this.logger.warn(
-                    `Gemini Embedding returned HTTP ${response.status} for post ${postId}; skipping vector storage.`,
+                    `Gemini Embedding returned HTTP ${response.status} for post ${postId}${detail}; skipping vector storage.`,
                 );
                 return;
             }
