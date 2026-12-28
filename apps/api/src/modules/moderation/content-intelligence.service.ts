@@ -3,7 +3,12 @@ import { ConfigService } from '@nestjs/config';
 
 import { PrismaService } from '../../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
-import { CORE_CATEGORIES, CoreCategory, normalizeCoreCategory } from './core-categories';
+import {
+    CORE_CATEGORIES,
+    CORE_CATEGORY_DESCRIPTIONS,
+    CoreCategory,
+    normalizeCoreCategory,
+} from './core-categories';
 import { ImageModerationService } from './image-moderation.service';
 import { hasScamWarning, normalizeVietnamese } from './text-safety';
 
@@ -11,10 +16,48 @@ const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_GEMINI_EMBEDDING_MODEL = 'gemini-embedding-001';
 const GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const FLASH_TIMEOUT_MS = 15_000;
+const FLASH_MAX_RETRIES = 2;
+const FLASH_RETRY_BASE_DELAY_MS = 1500;
 const EMBEDDING_TIMEOUT_MS = 10_000;
 const MAX_VISUAL_ASSETS = 2;
 const MAX_TAGS_PER_POST = 8;
 const EMBEDDING_DIMENSIONS = 768;
+
+const FLASH_RESPONSE_SCHEMA = {
+    type: 'OBJECT',
+    properties: {
+        moderation: {
+            type: 'OBJECT',
+            properties: {
+                status: {
+                    type: 'STRING',
+                    enum: ['APPROVED', 'PENDING', 'REJECTED'],
+                },
+                nsfwScore: { type: 'NUMBER' },
+                violenceScore: { type: 'NUMBER' },
+                sensitive: { type: 'BOOLEAN' },
+                reason: { type: 'STRING', nullable: true },
+            },
+            required: ['status', 'nsfwScore', 'violenceScore', 'sensitive', 'reason'],
+        },
+        classification: {
+            type: 'OBJECT',
+            properties: {
+                primaryCategory: {
+                    type: 'STRING',
+                    enum: [...CORE_CATEGORIES],
+                },
+                autoTags: {
+                    type: 'ARRAY',
+                    items: { type: 'STRING' },
+                },
+                visualSummary: { type: 'STRING' },
+            },
+            required: ['primaryCategory', 'autoTags', 'visualSummary'],
+        },
+    },
+    required: ['moderation', 'classification'],
+};
 
 type ModerationVerdictStatus = 'APPROVED' | 'PENDING' | 'REJECTED';
 
@@ -97,6 +140,20 @@ function stripJsonFences(text: string): string {
         .trim();
 }
 
+function inferImageMimeTypeFromKey(key: string): string {
+    const lower = key.toLowerCase().split('?')[0];
+    if (lower.endsWith('.png')) {
+        return 'image/png';
+    }
+    if (lower.endsWith('.webp')) {
+        return 'image/webp';
+    }
+    if (lower.endsWith('.gif')) {
+        return 'image/gif';
+    }
+    return 'image/jpeg';
+}
+
 async function readErrorSnippet(response: Response): Promise<string> {
     const raw =
         typeof response.text === 'function'
@@ -160,6 +217,8 @@ export class ContentIntelligenceService {
             const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim() || '';
             const flashModel =
                 this.configService.get<string>('GEMINI_MODEL')?.trim() || DEFAULT_GEMINI_MODEL;
+            const fallbackFlashModel =
+                this.configService.get<string>('GEMINI_FALLBACK_MODEL')?.trim() || '';
             const embeddingModel =
                 this.configService.get<string>('GEMINI_EMBEDDING_MODEL')?.trim() ||
                 DEFAULT_GEMINI_EMBEDDING_MODEL;
@@ -174,6 +233,7 @@ export class ContentIntelligenceService {
                 flashOutcome = await this.callGeminiFlash(
                     apiKey,
                     flashModel,
+                    fallbackFlashModel,
                     post.content,
                     scamHint,
                     visualAssets,
@@ -248,10 +308,11 @@ export class ContentIntelligenceService {
                 break;
             }
 
+            const mediaType = item.type.toLowerCase();
             const targetUrl =
-                item.type === 'image'
+                mediaType === 'image'
                     ? item.url
-                    : item.type === 'video' && item.thumbnailUrl
+                    : mediaType === 'video' && item.thumbnailUrl
                         ? item.thumbnailUrl
                         : null;
 
@@ -264,16 +325,24 @@ export class ContentIntelligenceService {
                 continue;
             }
 
+            const mimeType = loaded.contentType?.startsWith('image/')
+                ? loaded.contentType
+                : inferImageMimeTypeFromKey(targetUrl);
+
             assets.push({
                 mediaId: item.id,
-                mediaType: item.type,
+                mediaType,
                 alreadySensitive: item.sensitive,
                 buffer: loaded.buffer,
-                mimeType: loaded.contentType,
+                mimeType,
             });
         }
 
         return assets;
+    }
+
+    private delay(ms: number): Promise<void> {
+        return new Promise((resolve) => setTimeout(resolve, ms));
     }
 
     private async sendFlashRequest(
@@ -291,6 +360,7 @@ export class ContentIntelligenceService {
                 contents: [{ parts }],
                 generationConfig: {
                     responseMimeType: 'application/json',
+                    responseSchema: FLASH_RESPONSE_SCHEMA,
                     temperature: 0.1,
                 },
             }),
@@ -298,16 +368,86 @@ export class ContentIntelligenceService {
         });
     }
 
+    private async sendFlashRequestWithRetry(
+        url: string,
+        apiKey: string,
+        parts: Record<string, unknown>[],
+        maxRetries: number,
+    ): Promise<{
+        response: Response | null;
+        lastStatus: number | null;
+        lastSnippet: string;
+        lastError: Error | null;
+    }> {
+        let lastResponse: Response | null = null;
+        let lastStatus: number | null = null;
+        let lastSnippet = '';
+        let lastError: Error | null = null;
+
+        for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+            try {
+                const response = await this.sendFlashRequest(url, apiKey, parts);
+                lastResponse = response;
+                lastStatus = response.status;
+                lastError = null;
+
+                if (response.ok) {
+                    return {
+                        response,
+                        lastStatus: response.status,
+                        lastSnippet: '',
+                        lastError: null,
+                    };
+                }
+
+                lastSnippet = await readErrorSnippet(response);
+                const retryable = response.status === 503 || response.status === 429;
+                if (!retryable || attempt >= maxRetries) {
+                    return { response, lastStatus, lastSnippet, lastError: null };
+                }
+
+                const delayMs = FLASH_RETRY_BASE_DELAY_MS * (attempt + 1);
+                const detail = lastSnippet ? `: ${lastSnippet}` : '';
+                this.logger.warn(
+                    `Gemini Flash returned HTTP ${response.status}${detail}; retry ${attempt + 1}/${maxRetries} after ${delayMs}ms.`,
+                );
+                await this.delay(delayMs);
+            } catch (error) {
+                lastResponse = null;
+                lastStatus = null;
+                lastSnippet = '';
+                lastError = error as Error;
+
+                if (attempt >= maxRetries) {
+                    return { response: null, lastStatus: null, lastSnippet: '', lastError };
+                }
+
+                const delayMs = FLASH_RETRY_BASE_DELAY_MS * (attempt + 1);
+                this.logger.warn(
+                    `Gemini Flash request failed (${lastError.message}); retry ${attempt + 1}/${maxRetries} after ${delayMs}ms.`,
+                );
+                await this.delay(delayMs);
+            }
+        }
+
+        return { response: lastResponse, lastStatus, lastSnippet, lastError };
+    }
+
     private async callGeminiFlash(
         apiKey: string,
         model: string,
+        fallbackModel: string,
         caption: string | null,
         scamHint: boolean,
         visualAssets: FetchedVisualAsset[],
     ): Promise<{ result: GeminiAnalysisResult; textOnlyFallback: boolean } | null> {
+        const categoryGuide = CORE_CATEGORIES.map(
+            (cat) => `- ${cat}: ${CORE_CATEGORY_DESCRIPTIONS[cat]}`,
+        ).join('\n');
+
         const prompt = [
             'Bạn là hệ thống kiểm duyệt nội dung và phân loại chủ đề cho mạng xã hội tiếng Việt (18+).',
-            'Hãy phân tích nội dung bài viết (chữ và hình ảnh đính kèm nếu có) và trả về DUY NHẤT JSON hợp lệ theo schema sau:',
+            'Hãy phân tích nội dung bài viết (chữ và hình ảnh/thumbnail đính kèm nếu có) và trả về DUY NHẤT JSON hợp lệ theo schema sau:',
             '{',
             '  "moderation": {',
             '    "status": "APPROVED" | "PENDING" | "REJECTED",',
@@ -322,6 +462,12 @@ export class ContentIntelligenceService {
             '    "visualSummary": string (mô tả ngắn gọn nội dung ảnh/bài viết bằng tiếng Việt)',
             '  }',
             '}',
+            'Danh sách 15 danh mục chuẩn:',
+            categoryGuide,
+            'Quy tắc phân loại:',
+            '- Phân tích cả ảnh/thumbnail lẫn caption. Khi caption ngắn hoặc chung chung (ví dụ "Yeah", "Hello", icon), ưu tiên phân loại theo nội dung hiển thị trong ảnh/thumbnail.',
+            '- CHỈ chọn DOI_SONG_VLOG làm phương án cuối cùng khi bài viết hoàn toàn không khớp 14 danh mục cụ thể còn lại.',
+            '- Nội dung meme, ảnh chế, hài hước, troll bắt buộc chọn HAI_HUOC.',
             'Quy tắc kiểm duyệt:',
             '- "APPROVED": bài viết bình thường, an toàn.',
             '- "PENDING": nội dung nhạy cảm, cần làm mờ hoặc nghi ngờ lừa đảo/bạo lực nhẹ cần quản trị viên xem.',
@@ -341,14 +487,47 @@ export class ContentIntelligenceService {
             });
         }
 
-        const url = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
+        const primaryUrl = `${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`;
+        let activeUrl = primaryUrl;
 
         try {
-            let response = await this.sendFlashRequest(url, apiKey, parts);
+            let outcome = await this.sendFlashRequestWithRetry(
+                primaryUrl,
+                apiKey,
+                parts,
+                FLASH_MAX_RETRIES,
+            );
+
+            if (
+                (outcome.lastStatus === 503 || outcome.lastStatus === 429) &&
+                fallbackModel &&
+                fallbackModel !== model
+            ) {
+                const detail = outcome.lastSnippet ? `: ${outcome.lastSnippet}` : '';
+                this.logger.warn(
+                    `Gemini Flash primary model "${model}" exhausted retries with HTTP ${outcome.lastStatus}${detail}; trying fallback model "${fallbackModel}".`,
+                );
+                activeUrl = `${GEMINI_BASE_URL}/${encodeURIComponent(fallbackModel)}:generateContent`;
+                outcome = await this.sendFlashRequestWithRetry(
+                    activeUrl,
+                    apiKey,
+                    parts,
+                    0,
+                );
+            }
+
+            if (!outcome.response) {
+                this.logger.warn(
+                    `Gemini Flash request failed (${outcome.lastError?.message ?? 'unknown error'}); using local fallback.`,
+                );
+                return null;
+            }
+
+            let response = outcome.response;
             let textOnlyFallback = false;
 
             if (!response.ok) {
-                const snippet = await readErrorSnippet(response);
+                const snippet = outcome.lastSnippet || (await readErrorSnippet(response));
                 const detail = snippet ? `: ${snippet}` : '';
 
                 if (response.status === 400 && visualAssets.length > 0) {
@@ -356,7 +535,7 @@ export class ContentIntelligenceService {
                         `Gemini Flash returned HTTP 400 with attached media${detail}; retrying once with text-only prompt.`,
                     );
                     textOnlyFallback = true;
-                    response = await this.sendFlashRequest(url, apiKey, [{ text: prompt }]);
+                    response = await this.sendFlashRequest(activeUrl, apiKey, [{ text: prompt }]);
 
                     if (!response.ok) {
                         const retrySnippet = await readErrorSnippet(response);
@@ -421,6 +600,24 @@ export class ContentIntelligenceService {
                 }
             }
 
+            const rawPrimaryCategory = parsed.classification?.primaryCategory;
+            let primaryCategory = normalizeCoreCategory(rawPrimaryCategory);
+            if (primaryCategory === null) {
+                this.logger.warn(
+                    `Gemini Flash returned invalid primaryCategory: ${JSON.stringify(rawPrimaryCategory)}`,
+                );
+            }
+
+            if (primaryCategory === null || primaryCategory === 'DOI_SONG_VLOG') {
+                for (const tag of normalizedAutoTags) {
+                    const upgraded = normalizeCoreCategory(tag);
+                    if (upgraded && upgraded !== 'DOI_SONG_VLOG') {
+                        primaryCategory = upgraded;
+                        break;
+                    }
+                }
+            }
+
             return {
                 result: {
                     moderation: {
@@ -435,9 +632,7 @@ export class ContentIntelligenceService {
                                 : null,
                     },
                     classification: {
-                        primaryCategory: normalizeCoreCategory(
-                            parsed.classification?.primaryCategory,
-                        ),
+                        primaryCategory,
                         autoTags: normalizedAutoTags,
                         visualSummary:
                             typeof parsed.classification?.visualSummary === 'string'

@@ -32,6 +32,8 @@ export type ReelEvent = {
 /** What the player measured while one reel was on screen. */
 export type ReelViewStats = {
   durationMs: number;
+  /** True once the video has started playing (even if swiped away quickly). */
+  hasStartedPlayback?: boolean;
   /** Times the video restarted from the beginning. */
   loops: number;
   /** Time actually spent playing (pauses and buffering excluded). */

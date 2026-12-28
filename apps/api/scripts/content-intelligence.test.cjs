@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 
 const {
     CORE_CATEGORIES,
+    CORE_CATEGORY_DESCRIPTIONS,
     isCoreCategory,
     normalizeCoreCategory,
 } = require('../dist/src/modules/moderation/core-categories');
@@ -118,9 +119,31 @@ function createPrismaMock(postFixture) {
 
 async function testCoreCategoriesAndHashtags() {
     assert.equal(CORE_CATEGORIES.length, 15);
+    for (const cat of CORE_CATEGORIES) {
+        assert.equal(typeof CORE_CATEGORY_DESCRIPTIONS[cat], 'string');
+        assert.ok(CORE_CATEGORY_DESCRIPTIONS[cat].length > 10);
+    }
+
     assert.equal(isCoreCategory('AM_THUC'), true);
     assert.equal(isCoreCategory('UNKNOWN'), false);
     assert.equal(normalizeCoreCategory(' am_thuc '), 'AM_THUC');
+    assert.equal(normalizeCoreCategory('Ẩm thực'), 'AM_THUC');
+    assert.equal(normalizeCoreCategory('Hài hước'), 'HAI_HUOC');
+    assert.equal(normalizeCoreCategory('hai-huoc'), 'HAI_HUOC');
+    assert.equal(normalizeCoreCategory('  du - lich  '), 'DU_LICH');
+    assert.equal(normalizeCoreCategory('Nghệ thuật nhiếp ảnh'), 'NGHE_THUAT_NHIEP_ANH');
+    assert.equal(normalizeCoreCategory('AM_NHAC'), 'AM_NHAC_VU_DAO');
+    assert.equal(normalizeCoreCategory('THOI_TRANG'), 'THOI_TRANG_LAM_DEP');
+    assert.equal(normalizeCoreCategory('LAM_DEP'), 'THOI_TRANG_LAM_DEP');
+    assert.equal(normalizeCoreCategory('thời-trang'), 'THOI_TRANG_LAM_DEP');
+    assert.equal(normalizeCoreCategory('PHIM_ANH'), 'PHIM_ANH_ANIME');
+    assert.equal(normalizeCoreCategory('ANIME'), 'PHIM_ANH_ANIME');
+    assert.equal(normalizeCoreCategory('NGHE_THUAT'), 'NGHE_THUAT_NHIEP_ANH');
+    assert.equal(normalizeCoreCategory('NHIEP_ANH'), 'NGHE_THUAT_NHIEP_ANH');
+    assert.equal(normalizeCoreCategory('KINH_DOANH'), 'KINH_DOANH_TAI_CHINH');
+    assert.equal(normalizeCoreCategory('TAI_CHINH'), 'KINH_DOANH_TAI_CHINH');
+    assert.equal(normalizeCoreCategory('TIN_TUC'), 'TIN_TUC_XA_HOI');
+    assert.equal(normalizeCoreCategory('tin tức'), 'TIN_TUC_XA_HOI');
     assert.equal(normalizeCoreCategory('invalid'), null);
 
     assert.equal(normalizeTagSlug('#Phở_Bò!'), 'pho-bo');
@@ -171,6 +194,13 @@ async function testGeminiSuccessAndIdempotentTagCount() {
         if (url.includes(':generateContent')) {
             assert.ok(url.includes('gemini-3.5-flash-lite:generateContent'));
             assert.equal(body.generationConfig.responseMimeType, 'application/json');
+            assert.deepEqual(
+                body.generationConfig.responseSchema.properties.classification.properties.primaryCategory.enum,
+                [...CORE_CATEGORIES],
+            );
+            const promptText = body.contents[0].parts[0].text;
+            assert.ok(promptText.includes('Quy tắc phân loại:'));
+            assert.ok(promptText.includes(CORE_CATEGORY_DESCRIPTIONS.HAI_HUOC));
             assert.ok(body.contents[0].parts.some((p) => p.inlineData && p.inlineData.mimeType === 'image/jpeg'));
             return {
                 ok: true,
@@ -423,8 +453,10 @@ async function testFallbacksMissingKeyAndBadEmbedding() {
         },
     };
 
+    let flash429Attempts = 0;
     global.fetch = async (url) => {
         if (url.includes(':generateContent')) {
+            flash429Attempts += 1;
             return { ok: false, status: 429, async json() { return {}; } };
         }
         return {
@@ -443,7 +475,11 @@ async function testFallbacksMissingKeyAndBadEmbedding() {
             storageMock,
             onnxMock2,
         );
+        const delays = [];
+        service2.delay = async (ms) => { delays.push(ms); };
         await service2.analyzePost('post_bad_embed');
+        assert.equal(flash429Attempts, 3);
+        assert.deepEqual(delays, [1500, 3000]);
         assert.equal(onnxCalled2, 1);
         assert.equal(mock2.postUpdates.length, 0);
         assert.equal(mock2.executeRawCalls.length, 0);
@@ -575,6 +611,303 @@ async function testHttp400WithImageRetriesTextOnlyAndRunsOnnxFallback() {
     }
 }
 
+async function testAutoTagsUpgradeFromVlogAndInvalidCategory() {
+    const cases = [
+        {
+            id: 'post_upgrade_vlog',
+            rawCategory: 'DOI_SONG_VLOG',
+            autoTags: ['meme', 'hai-huoc'],
+            expectedCategory: 'HAI_HUOC',
+        },
+        {
+            id: 'post_upgrade_invalid',
+            rawCategory: 'KHONG_HOP_LE',
+            autoTags: ['thoi-trang', 'outfit'],
+            expectedCategory: 'THOI_TRANG_LAM_DEP',
+        },
+    ];
+
+    const originalFetch = global.fetch;
+    try {
+        for (const testCase of cases) {
+            const mock = createPrismaMock({
+                id: testCase.id,
+                content: 'Yeah',
+                deletedAt: null,
+                moderationStatus: 'APPROVED',
+                category: null,
+                media: [],
+            });
+            global.fetch = async (url) => {
+                if (url.includes(':generateContent')) {
+                    return {
+                        ok: true,
+                        status: 200,
+                        async json() {
+                            return {
+                                candidates: [
+                                    {
+                                        content: {
+                                            parts: [
+                                                {
+                                                    text: JSON.stringify({
+                                                        moderation: {
+                                                            status: 'APPROVED',
+                                                            nsfwScore: 0,
+                                                            violenceScore: 0,
+                                                            sensitive: false,
+                                                            reason: null,
+                                                        },
+                                                        classification: {
+                                                            primaryCategory: testCase.rawCategory,
+                                                            autoTags: testCase.autoTags,
+                                                            visualSummary: 'Nội dung test.',
+                                                        },
+                                                    }),
+                                                },
+                                            ],
+                                        },
+                                    },
+                                ],
+                            };
+                        },
+                    };
+                }
+                return {
+                    ok: true,
+                    status: 200,
+                    async json() {
+                        return { embedding: { values: new Array(768).fill(0.01) } };
+                    },
+                };
+            };
+
+            const service = new ContentIntelligenceService(
+                mock.prisma,
+                createMockConfig({ GEMINI_API_KEY: 'test-key' }),
+                { async getObjectBuffer() { return null; } },
+                { status: () => 'unavailable', async classify() { return { sensitive: false }; } },
+            );
+            await service.analyzePost(testCase.id);
+
+            assert.equal(mock.postUpdates.length, 1);
+            assert.deepEqual(mock.postUpdates[0].data, { category: testCase.expectedCategory });
+        }
+    } finally {
+        global.fetch = originalFetch;
+    }
+}
+
+async function testVideoThumbnailAttachedToGemini() {
+    const thumbBytes = Buffer.from('video-thumb-jpeg-bytes');
+    const mock = createPrismaMock({
+        id: 'post_video_thumb',
+        content: 'Yeah',
+        deletedAt: null,
+        moderationStatus: 'APPROVED',
+        category: null,
+        media: [
+            {
+                id: 'video_1',
+                type: 'video',
+                url: 's3p:posts/u1/v.mp4',
+                thumbnailUrl: 's3p:posts/u1/thumb.jpg',
+                sensitive: false,
+            },
+        ],
+    });
+    const loadedUrls = [];
+    const storageMock = {
+        async getObjectBuffer(url) {
+            loadedUrls.push(url);
+            return { buffer: thumbBytes, contentType: 'application/octet-stream' };
+        },
+    };
+    const originalFetch = global.fetch;
+    global.fetch = async (url, init) => {
+        const body = JSON.parse(init.body);
+        if (url.includes(':generateContent')) {
+            const mediaPart = body.contents[0].parts.find((p) => p.inlineData);
+            assert.ok(mediaPart, 'Video thumbnail must be attached as inlineData');
+            assert.equal(mediaPart.inlineData.mimeType, 'image/jpeg');
+            assert.equal(mediaPart.inlineData.data, thumbBytes.toString('base64'));
+            return {
+                ok: true,
+                status: 200,
+                async json() {
+                    return {
+                        candidates: [
+                            {
+                                content: {
+                                    parts: [
+                                        {
+                                            text: JSON.stringify({
+                                                moderation: {
+                                                    status: 'APPROVED',
+                                                    nsfwScore: 0.01,
+                                                    violenceScore: 0,
+                                                    sensitive: false,
+                                                    reason: null,
+                                                },
+                                                classification: {
+                                                    primaryCategory: 'HAI_HUOC',
+                                                    autoTags: ['meme', 'hai-huoc'],
+                                                    visualSummary: 'Video meme hài hước.',
+                                                },
+                                            }),
+                                        },
+                                    ],
+                                },
+                            },
+                        ],
+                    };
+                },
+            };
+        }
+        return {
+            ok: true,
+            status: 200,
+            async json() {
+                return { embedding: { values: new Array(768).fill(0.01) } };
+            },
+        };
+    };
+
+    try {
+        const service = new ContentIntelligenceService(
+            mock.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key' }),
+            storageMock,
+            { status: () => 'unavailable', async classify() { return { sensitive: false }; } },
+        );
+        await service.analyzePost('post_video_thumb');
+        assert.deepEqual(loadedUrls, ['s3p:posts/u1/thumb.jpg']);
+        assert.deepEqual(mock.postUpdates[0].data, { category: 'HAI_HUOC' });
+    } finally {
+        global.fetch = originalFetch;
+    }
+}
+
+async function testRetryHttp503AndFallbackModel() {
+    const okJson = (category) => ({
+        ok: true,
+        status: 200,
+        async json() {
+            return {
+                candidates: [
+                    {
+                        content: {
+                            parts: [
+                                {
+                                    text: JSON.stringify({
+                                        moderation: {
+                                            status: 'APPROVED',
+                                            nsfwScore: 0.01,
+                                            violenceScore: 0,
+                                            sensitive: false,
+                                            reason: null,
+                                        },
+                                        classification: {
+                                            primaryCategory: category,
+                                            autoTags: ['test-tag'],
+                                            visualSummary: 'Tóm tắt.',
+                                        },
+                                    }),
+                                },
+                            ],
+                        },
+                    },
+                ],
+            };
+        },
+    });
+
+    const originalFetch = global.fetch;
+    try {
+        // Subcase A: HTTP 503 then HTTP 200 on retry 1 (delay 1500ms)
+        const mockA = createPrismaMock({
+            id: 'post_retry_503',
+            content: 'Bàn phím cơ mới mua',
+            deletedAt: null,
+            moderationStatus: 'APPROVED',
+            category: null,
+            media: [],
+        });
+        let flashCallsA = 0;
+        global.fetch = async (url) => {
+            if (url.includes(':generateContent')) {
+                flashCallsA += 1;
+                if (flashCallsA === 1) {
+                    return { ok: false, status: 503, async text() { return 'Model overloaded'; } };
+                }
+                return okJson('CONG_NGHE');
+            }
+            return {
+                ok: true,
+                status: 200,
+                async json() { return { embedding: { values: new Array(768).fill(0.01) } }; },
+            };
+        };
+
+        const delaysA = [];
+        const serviceA = new ContentIntelligenceService(
+            mockA.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key' }),
+            { async getObjectBuffer() { return null; } },
+            { status: () => 'unavailable', async classify() { return { sensitive: false }; } },
+        );
+        serviceA.delay = async (ms) => { delaysA.push(ms); };
+        await serviceA.analyzePost('post_retry_503');
+        assert.equal(flashCallsA, 2);
+        assert.deepEqual(delaysA, [1500]);
+        assert.deepEqual(mockA.postUpdates[0].data, { category: 'CONG_NGHE' });
+
+        // Subcase B: Primary model 503 x3 -> tries GEMINI_FALLBACK_MODEL once and succeeds
+        const mockB = createPrismaMock({
+            id: 'post_fallback_model',
+            content: 'Highlight bóng đá cuối tuần',
+            deletedAt: null,
+            moderationStatus: 'APPROVED',
+            category: null,
+            media: [],
+        });
+        const flashUrlsB = [];
+        global.fetch = async (url) => {
+            if (url.includes(':generateContent')) {
+                flashUrlsB.push(url);
+                if (url.includes('gemini-3.5-flash-lite:generateContent')) {
+                    return { ok: false, status: 503, async text() { return 'High demand'; } };
+                }
+                assert.ok(url.includes('gemini-2.5-flash-lite:generateContent'));
+                return okJson('THE_THAO');
+            }
+            return {
+                ok: true,
+                status: 200,
+                async json() { return { embedding: { values: new Array(768).fill(0.01) } }; },
+            };
+        };
+
+        const delaysB = [];
+        const serviceB = new ContentIntelligenceService(
+            mockB.prisma,
+            createMockConfig({
+                GEMINI_API_KEY: 'test-key',
+                GEMINI_FALLBACK_MODEL: 'gemini-2.5-flash-lite',
+            }),
+            { async getObjectBuffer() { return null; } },
+            { status: () => 'unavailable', async classify() { return { sensitive: false }; } },
+        );
+        serviceB.delay = async (ms) => { delaysB.push(ms); };
+        await serviceB.analyzePost('post_fallback_model');
+        assert.equal(flashUrlsB.length, 4);
+        assert.deepEqual(delaysB, [1500, 3000]);
+        assert.deepEqual(mockB.postUpdates[0].data, { category: 'THE_THAO' });
+    } finally {
+        global.fetch = originalFetch;
+    }
+}
+
 async function testReportThresholdAdminVisibilityAndReels() {
     // 1. ReportsService: 3 distinct reporters auto-set Post.moderationStatus = PENDING
     const openReports = new Map();
@@ -682,6 +1015,9 @@ async function testReportThresholdAdminVisibilityAndReels() {
     await testGeminiViolationDowngradesStatusAndFlagsSensitive();
     await testFallbacksMissingKeyAndBadEmbedding();
     await testHttp400WithImageRetriesTextOnlyAndRunsOnnxFallback();
+    await testAutoTagsUpgradeFromVlogAndInvalidCategory();
+    await testVideoThumbnailAttachedToGemini();
+    await testRetryHttp503AndFallbackModel();
     await testReportThresholdAdminVisibilityAndReels();
     console.log('ALL PHASE 2 TESTS PASSED');
 })();

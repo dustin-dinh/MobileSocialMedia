@@ -2085,3 +2085,106 @@ Execute Phase 3 only: build `PersonalizationModule` (`UserProfileTrackerService`
 - `apps/api/scripts/user-profile-tracker.test.cjs`
 - `docs/api-contract.md`
 - `docs/change.md`
+
+## 2026-12-18 - Phase 4: 4-Stage Personalization Recommendation Funnel
+
+### Task
+
+Execute Phase 4 only: build the 4-stage personalized recommendation funnel (`RecommendationService`) for Reels (`GET /api/reels/feed`) and page-1 freshness-first personalization for Home Feed (`GET /api/posts/feed`) while keeping 100% of existing JSON response shapes, keeping `SearchModule` before `UsersModule` in `app.module.ts`, and leaving `apps/mobile/`, `.env`, and migrations untouched.
+
+### Changed
+
+- **Personalization (`apps/api/src/modules/personalization/`):**
+  - `recommendation.service.ts` (new): depends only on `PrismaService`. Implements the 4-stage funnel for Reels:
+    - Stage 1 (Candidate Generation, up to ~200 unique posts): Branch A semantic retrieval via pgvector `<=>` (`PostEmbedding` x `UserVector`, top ~60, safe cold-start fallback on missing vector or `$queryRaw` error); Branch B followed authors + 14-day decayed `UserInterest` (`CATEGORY`, `TAG`, `AUTHOR`, up to ~80); Branch C newest/exploration reels (up to ~60).
+    - Stage 2 (Hard Filtering): enforces `visiblePostWhere(viewerId, [...blocked, ...muted])`, `reelEligible: true`, `moderationStatus: "APPROVED"`, `hiddenBy: { none: { userId } }`, and `exclude`.
+    - Stage 3 (Multi-Signal Scoring): combines cosine similarity (`vectorScore`), 14-day decayed `interestScore` (preserving negative penalties for `SKIP`/`HIDE`/`NOT_INTERESTED`), `socialScore` (`FOLLOWING`), log engagement, freshness, and 7-day seen penalty (`-100`), assigning `reason.code` (`FOLLOWING`, `FOR_YOU`, `EXPLORE`, `TRENDING`, `FRESH`).
+    - Stage 4 (Diversity Re-ranking): caps consecutive runs at `<= 2` per author and `<= 3` per category when alternatives exist, and injects ~20% `EXPLORE` slots (every 5th position) from unseen non-top-category candidates.
+    - Also provides `rankHomeFeedPage()` for page-1 freshness-first feed personalization with `UserInterest` + `UserVector` cosine boost and author/category diversity.
+  - `personalization.module.ts`: registered and exported `RecommendationService`.
+- **Feed integrations (response shapes preserved):**
+  - `reels.service.ts`: delegated `GET /api/reels/feed` to `RecommendationService.getReelsFeed()`.
+  - `posts.service.ts`: upgraded `GET /api/posts/feed` page 1 with `RecommendationService.rankHomeFeedPage()` (loading `PostTag` slugs for page-1 items) while keeping deep pages chronological and preserving `{ data: [{ type: "POST" | "REPOST", ... }], meta: { page, limit, total, totalPages } }`.
+- **Docs & Tests:**
+  - `docs/api-contract.md`: documented the 4-stage Reels recommendation funnel and page-1 Home Feed personalization.
+  - `apps/api/scripts/recommendation.test.cjs` (new): standalone Node test script covering multi-signal vector+interest+following ranking, cold-start & `$queryRaw` error fallback, negative `UserInterest` penalty, diversity re-ranking (`<= 2` author, `<= 3` category, 5th-slot `EXPLORE`), hard filtering + 7-day seen penalty, and Home Feed page-1 freshness-first personalization.
+
+### Checks
+
+- `pnpm.cmd run typecheck` (`tsc --noEmit` in `apps/api`): passed with 0 errors.
+- `pnpm.cmd run build` (`nest build` in `apps/api`): passed with 0 errors.
+- `node apps/api/scripts/recommendation.test.cjs`: passed (`ALL PHASE 4 TESTS PASSED`).
+- `node apps/api/scripts/user-profile-tracker.test.cjs`: passed (`ALL PHASE 3 TESTS PASSED`).
+- `node apps/api/scripts/content-intelligence.test.cjs`: passed (`ALL PHASE 2 TESTS PASSED`).
+- Live DB + pgvector integration test: **not run** (verified with mocked Prisma unit tests).
+
+### Platforms run
+
+- Backend API build, TypeScript check, and Node mock unit tests only. **Android: not run. iPhone: not run.**
+
+### Files
+
+- `apps/api/src/modules/personalization/recommendation.service.ts`
+- `apps/api/src/modules/personalization/personalization.module.ts`
+- `apps/api/src/modules/reels/reels.service.ts`
+- `apps/api/src/modules/posts/posts.service.ts`
+- `apps/api/scripts/recommendation.test.cjs`
+- `docs/api-contract.md`
+- `docs/change.md`
+
+## 2026-12-28 - Phase 5: Real-Environment Verification (Supabase, Cloudflare R2, Gemini AI, RecSys) & Hardening Patches
+
+### Task
+
+Summarize Phase 5 real-environment verification (Supabase pgvector, Cloudflare R2, Gemini AI, 4-stage RecSys), backend classification/retry and 0-ms `SKIP` hardening, mobile Reels/Home/Stories fixes, `.env.example` cleanup, `docs/api-contract.md` reconciliation, and fixing the `reelViewTracker.test.tsx` unit test suite on branch `feat/reels-r2-recsys`. No automatic commit or merge to `main`.
+
+### Changed
+
+- **Backend AI classification & retry resilience (`apps/api/src/modules/moderation/`):**
+  - `core-categories.ts`: added `CORE_CATEGORY_DESCRIPTIONS` (15 Vietnamese descriptions/keywords) and `CORE_CATEGORY_ALIASES`; upgraded `normalizeCoreCategory()` with Vietnamese diacritic stripping (`normalizeVietnamese`), space/hyphen normalization, uppercase, and alias mapping.
+  - `content-intelligence.service.ts`: switched default model to `gemini-3.5-flash-lite` with camelCase `inlineData`, added 15-category descriptions and classification rules (`DOI_SONG_VLOG` last resort, meme/troll -> `HAI_HUOC`, prioritize image/thumbnail on short captions), locked `classification.primaryCategory` via `generationConfig.responseSchema` enum, warned on invalid raw categories, auto-upgraded `null`/`DOI_SONG_VLOG` from `autoTags`, added HTTP 503/429/network retry (up to 2 retries, backoff `1500ms * attempt`), optional `GEMINI_FALLBACK_MODEL` single attempt after primary 503/429 exhaustion, and HTTP 400 text-only retry retaining local ONNX fallback.
+- **Backend Reels 0-ms `SKIP` guard (`apps/api/src/modules/reels/reels.service.ts`):**
+  - Skipped `userProfileTracker.scheduleTrack` when `eventType === 'SKIP' && watchMs === 0 && durationMs === 0` so unloaded/failed videos do not penalize `UserInterest`.
+- **Mobile Reels, Home feed & Stories optimization (`apps/mobile/src/`):**
+  - `ReelPlayer.tsx`, `useReelViewTracker.ts`, `reel/types.ts`: replaced synchronous `player.replace(...)` with `player.replaceAsync(...)` (with unmount/stale-load cancellation and rejection handling), reported real `durationMs`/`watchMs`/`hasStartedPlayback` from `expo-video`, and suppressed emitting `SKIP` when `watchMs === 0 && durationMs === 0 && !hasStartedPlayback`.
+  - `PostCard.tsx`, `HomeScreen.tsx`: memoized list callbacks/components, conditionally mounted modals only when open, and tuned `FlatList` batching (`initialNumToRender={4}`, `maxToRenderPerBatch={4}`, `updateCellsBatchingPeriod={50}`, `windowSize={5}`, `removeClippedSubviews={false}` for Android/iOS compatibility).
+  - `storyService.ts`, `StoriesTray.tsx`: wrapped `StoriesTray` in `memo(...)`; added 30s passive feed cooldown, in-flight deduplication, per-`userId` cache reset, and automatic invalidation on `create()`, `remove()`, and `markViewed()` while keeping forced refresh for pull-to-refresh/mute/account switch.
+- **Config, Docs & Tests:**
+  - `apps/api/.env.example`: placeholders only (no real secrets); clarified `S3_PRIVATE_BUCKET` covers post images/videos/thumbnails, stories, and chat images (`s3p:`); commented out duplicate Cloudflare R2 block so MinIO defaults stay intact; documented `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, and `GEMINI_EMBEDDING_MODEL`.
+  - `docs/api-contract.md`: updated Phase 2 default model reference and appended Phase 5 reconciled contract for `POST /api/media/upload-url`, `POST /api/posts/media`, `GET /api/reels/feed`, `POST /api/interactions`, and non-breaking mobile behaviors.
+  - `apps/api/scripts/content-intelligence.test.cjs` & `apps/api/scripts/user-profile-tracker.test.cjs`: expanded coverage for `normalizeCoreCategory`, `responseSchema`, `autoTags` upgrade, HTTP 400 text-only retry, HTTP 503/429 retry + `GEMINI_FALLBACK_MODEL`, and 0-ms `SKIP` guard.
+  - `apps/mobile/__tests__/reelViewTracker.test.tsx`: fixed async `act`/`unmount` scoping and `jest.isolateModules` promise awaiting so all 6 tests execute cleanly with no open handles or `act` warnings.
+
+### Checks
+
+- `apps/api` `npx.cmd tsc --noEmit`: passed (exit 0).
+- `node apps/api/scripts/content-intelligence.test.cjs`: passed (`ALL PHASE 2 TESTS PASSED`).
+- `node apps/api/scripts/user-profile-tracker.test.cjs`: passed (`ALL PHASE 3 TESTS PASSED`).
+- `apps/mobile` `npx.cmd tsc --noEmit`: passed (exit 0).
+- `apps/mobile` `npx.cmd jest __tests__/reelViewTracker.test.tsx --verbose`: passed (6 passed, 0 failed, clean exit).
+- `apps/mobile` `pnpm.cmd test`: passed (16 passed, 3 skipped live suites; 119 passed, 39 skipped, 0 failed).
+- Note (pre-existing, outside this patch): `apps/api/scripts/recommendation.test.cjs` uses hard-coded `2026-12-18` dates that can drift relative to current wall clock (`Date.now()`); not modified here.
+
+### Platforms run
+
+- **Android (Expo Go): đã chạy thật** (kiểm thử thực tế với Supabase, Cloudflare R2, Gemini AI, RecSys và các bản vá).
+- **iPhone (iOS): chưa chạy thật** trên đợt kiểm thử/sửa này.
+
+### Files
+
+- `apps/api/.env.example`
+- `apps/api/scripts/content-intelligence.test.cjs`
+- `apps/api/scripts/user-profile-tracker.test.cjs`
+- `apps/api/src/modules/moderation/content-intelligence.service.ts`
+- `apps/api/src/modules/moderation/core-categories.ts`
+- `apps/api/src/modules/reels/reels.service.ts`
+- `apps/mobile/__tests__/reelViewTracker.test.tsx`
+- `apps/mobile/src/features/feed/components/PostCard.tsx`
+- `apps/mobile/src/features/feed/screens/HomeScreen.tsx`
+- `apps/mobile/src/features/reel/components/ReelPlayer.tsx`
+- `apps/mobile/src/features/reel/hooks/useReelViewTracker.ts`
+- `apps/mobile/src/features/reel/types.ts`
+- `apps/mobile/src/features/stories/components/StoriesTray.tsx`
+- `apps/mobile/src/features/stories/services/storyService.ts`
+- `docs/api-contract.md`
+- `docs/change.md`

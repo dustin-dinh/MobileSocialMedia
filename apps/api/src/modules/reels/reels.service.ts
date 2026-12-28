@@ -164,6 +164,15 @@ export class ReelsService {
 
         if (created.count > 0) {
             for (const event of freshEvents) {
+                // Video lỗi hoặc chưa kịp tải trên thiết bị người dùng: bỏ qua trừ điểm UserInterest.
+                if (
+                    event.eventType === 'SKIP' &&
+                    event.watchMs === 0 &&
+                    event.durationMs === 0
+                ) {
+                    continue;
+                }
+
                 if (TRACKABLE_REEL_EVENTS.has(event.eventType as InteractionAction)) {
                     this.userProfileTracker.scheduleTrack(
                         userId,

@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
   FlatList,
-  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -72,6 +71,23 @@ export function HomeScreen() {
   );
 
   // ── Render helpers ────────────────────────────────────────────────────
+  const handleRefresh = useCallback(() => {
+    setStoriesKey((key) => key + 1);
+    void feed.refresh();
+  }, [feed.refresh]);
+
+  const handleFindPeople = useCallback(() => {
+    navigation.openTab('Search');
+  }, [navigation]);
+
+  const handleOpenNotifications = useCallback(() => {
+    navigation.open('Notifications');
+  }, [navigation]);
+
+  const handleCloseComments = useCallback(() => {
+    setActiveCommentPost(null);
+  }, []);
+
   const renderPost = useCallback(
     ({ item }: { item: Post }) => (
       <PostCard
@@ -82,6 +98,46 @@ export function HomeScreen() {
       />
     ),
     [feed.toggleLike, feed.toggleSave],
+  );
+
+  const listHeader = useMemo(
+    () => (
+      <View style={styles.trayWrap}>
+        <StoriesTray refreshKey={storiesKey} />
+      </View>
+    ),
+    [storiesKey],
+  );
+
+  const listEmpty = useMemo(
+    () => <FeedEmptyState onFindPeople={handleFindPeople} />,
+    [handleFindPeople],
+  );
+
+  const listFooter = useMemo(
+    () => (
+      <ListFooter
+        endMessage="Bạn đã xem hết bài viết mới."
+        hasItems={feed.posts.length > 0}
+        hasMore={feed.hasMore}
+        isLoadingMore={feed.isLoadingMore}
+        loadMoreFailed={feed.loadMoreFailed}
+        onRetry={feed.loadMore}
+      />
+    ),
+    [feed.hasMore, feed.isLoadingMore, feed.loadMore, feed.loadMoreFailed, feed.posts.length],
+  );
+
+  const refreshControl = useMemo(
+    () => (
+      <RefreshControl
+        colors={[feedColors.primary]}
+        onRefresh={handleRefresh}
+        refreshing={feed.isRefreshing}
+        tintColor={feedColors.primary}
+      />
+    ),
+    [feed.isRefreshing, handleRefresh],
   );
 
   return (
@@ -109,7 +165,7 @@ export function HomeScreen() {
             }
             accessibilityRole="button"
             hitSlop={6}
-            onPress={() => navigation.open('Notifications')}
+            onPress={handleOpenNotifications}
             style={({ pressed }) => [styles.bellButton, pressed && styles.bellPressed]}
           >
             <ClayIcon color={feedColors.text} name="Bell" size={22} />
@@ -164,41 +220,18 @@ export function HomeScreen() {
           }
           data={feed.posts}
           keyExtractor={postKey}
-          ListEmptyComponent={
-            <FeedEmptyState onFindPeople={() => navigation.openTab('Search')} />
-          }
-          ListHeaderComponent={
-            <View style={styles.trayWrap}>
-              <StoriesTray refreshKey={storiesKey} />
-            </View>
-          }
-          ListFooterComponent={
-            <ListFooter
-              endMessage="Bạn đã xem hết bài viết mới."
-              hasItems={feed.posts.length > 0}
-              hasMore={feed.hasMore}
-              isLoadingMore={feed.isLoadingMore}
-              loadMoreFailed={feed.loadMoreFailed}
-              onRetry={feed.loadMore}
-            />
-          }
-          initialNumToRender={6}
-          maxToRenderPerBatch={6}
+          ListEmptyComponent={listEmpty}
+          ListHeaderComponent={listHeader}
+          ListFooterComponent={listFooter}
+          initialNumToRender={4}
+          maxToRenderPerBatch={4}
+          updateCellsBatchingPeriod={50}
           onEndReached={feed.loadMore}
           onEndReachedThreshold={0.5}
-          windowSize={7}
-          removeClippedSubviews={Platform.OS === 'android'}
-          refreshControl={
-            <RefreshControl
-              colors={[feedColors.primary]}
-              onRefresh={() => {
-                setStoriesKey((key) => key + 1);
-                void feed.refresh();
-              }}
-              refreshing={feed.isRefreshing}
-              tintColor={feedColors.primary}
-            />
-          }
+          windowSize={5}
+          // Kept off on both Android and iOS to avoid missing video frames or dropped touches.
+          removeClippedSubviews={false}
+          refreshControl={refreshControl}
           renderItem={renderPost}
           showsVerticalScrollIndicator={false}
           style={styles.list}
@@ -207,7 +240,7 @@ export function HomeScreen() {
       </Animated.View>
 
       <CommentModal
-        onClose={() => setActiveCommentPost(null)}
+        onClose={handleCloseComments}
         post={activeCommentPost}
         visible={!!activeCommentPost}
       />

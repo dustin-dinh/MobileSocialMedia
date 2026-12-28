@@ -289,7 +289,8 @@ async function testIntegrationHooks() {
         { eventId: 'evt_view', eventType: 'VIEW', postId: 'p1', surface: 'REELS' },
         { eventId: 'evt_complete', eventType: 'COMPLETE', postId: 'p1', surface: 'REELS' },
         { eventId: 'evt_complete', eventType: 'COMPLETE', postId: 'p1', surface: 'REELS' },
-        { eventId: 'evt_skip', eventType: 'SKIP', postId: 'p2', surface: 'REELS' },
+        { eventId: 'evt_skip_zero', eventType: 'SKIP', postId: 'p2', watchMs: 0, durationMs: 0, surface: 'REELS' },
+        { eventId: 'evt_skip', eventType: 'SKIP', postId: 'p2', watchMs: 800, durationMs: 15000, surface: 'REELS' },
         { eventId: 'evt_unknown_post', eventType: 'REPLAY', postId: 'p_missing', surface: 'REELS' },
     ]);
 

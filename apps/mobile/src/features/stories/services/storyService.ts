@@ -66,20 +66,77 @@ const mapStory = (story: ApiStory): Story => ({
   type: story.type.toUpperCase() === 'VIDEO' ? 'VIDEO' : 'IMAGE',
 });
 
+/** Passive focus cooldown to avoid repeated GET /stories/feed calls after unrelated navigation/modals. */
+const FEED_COOLDOWN_MS = 30_000;
+
 let mockGroups: StoryGroup[] = [];
+let cachedFeed: StoryGroup[] | null = null;
+let cachedFeedAt = 0;
+let cachedUserId: string | null = null;
+let feedDirty = false;
+let inFlightFeed: Promise<StoryGroup[]> | null = null;
 
 export const storyService = {
+  invalidateFeedCache(): void {
+    feedDirty = true;
+  },
+
+  resetFeedCache(): void {
+    cachedFeed = null;
+    cachedFeedAt = 0;
+    cachedUserId = null;
+    feedDirty = false;
+    inFlightFeed = null;
+  },
+
   /** Active stories of the viewer and the people they follow; the viewer's own group first. */
-  async getFeed(): Promise<StoryGroup[]> {
+  async getFeed(options?: { force?: boolean; userId?: string | null }): Promise<StoryGroup[]> {
     if (USE_MOCK_API) {
       return mockGroups;
     }
 
-    const response = await httpClient.requestJson<{
-      data: Array<{ author: PostAuthor; hasUnseen: boolean; stories: ApiStory[] }>;
-    }>({ method: 'GET', path: 'stories/feed' });
+    if (options?.userId !== undefined && options.userId !== cachedUserId) {
+      cachedFeed = null;
+      cachedFeedAt = 0;
+      cachedUserId = options.userId;
+      feedDirty = false;
+      inFlightFeed = null;
+    }
 
-    return response.data.map((group) => ({ ...group, stories: group.stories.map(mapStory) }));
+    const force = Boolean(options?.force);
+    const isFresh =
+      cachedFeed !== null && Date.now() - cachedFeedAt < FEED_COOLDOWN_MS;
+
+    if (!force && !feedDirty && isFresh && cachedFeed !== null) {
+      return cachedFeed;
+    }
+
+    if (!force && inFlightFeed !== null) {
+      return inFlightFeed;
+    }
+
+    const request = httpClient
+      .requestJson<{
+        data: Array<{ author: PostAuthor; hasUnseen: boolean; stories: ApiStory[] }>;
+      }>({ method: 'GET', path: 'stories/feed' })
+      .then((response) => {
+        const mapped = response.data.map((group) => ({
+          ...group,
+          stories: group.stories.map(mapStory),
+        }));
+        cachedFeed = mapped;
+        cachedFeedAt = Date.now();
+        feedDirty = false;
+        return mapped;
+      })
+      .finally(() => {
+        if (inFlightFeed === request) {
+          inFlightFeed = null;
+        }
+      });
+
+    inFlightFeed = request;
+    return request;
   },
 
   /**
@@ -147,6 +204,7 @@ export const storyService = {
     }
 
     await httpClient.requestVoid({ body: { ...body, allowAnonymous }, method: 'POST', path: 'stories' });
+    feedDirty = true;
   },
 
   async markViewed(storyId: string): Promise<void> {
@@ -155,6 +213,7 @@ export const storyService = {
     }
 
     await httpClient.requestVoid({ method: 'POST', path: `stories/${storyId}/view` });
+    feedDirty = true;
   },
 
   /** Who reacted to one of your own stories, newest first. */
@@ -226,5 +285,6 @@ export const storyService = {
     }
 
     await httpClient.requestVoid({ method: 'DELETE', path: `stories/${storyId}` });
+    feedDirty = true;
   },
 } as const;
