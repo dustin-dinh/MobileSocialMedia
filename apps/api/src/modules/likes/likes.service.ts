@@ -4,6 +4,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { UserProfileTrackerService } from '../personalization/user-profile-tracker.service';
 import {
     authorSelect,
     blockedUserIds,
@@ -19,6 +20,7 @@ export class LikesService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly notificationsService: NotificationsService,
+        private readonly userProfileTracker: UserProfileTrackerService,
     ) { }
 
     // Thả hoặc đổi cảm xúc. Chỉ lần thả đầu tiên mới báo cho tác giả.
@@ -60,6 +62,7 @@ export class LikesService {
                 recipientId: post.authorId,
                 postId,
             });
+            this.userProfileTracker.scheduleTrack(userId, postId, 'LIKE');
         }
 
         return {

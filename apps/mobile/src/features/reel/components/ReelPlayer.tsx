@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useEventListener } from 'expo';
 import { Image } from 'expo-image';
@@ -14,7 +14,9 @@ import type { ReelViewStats } from '../types';
 /** How long a load may take before the spinner shows (avoids a flash on fast networks). */
 const SPINNER_DELAY_MS = 300;
 /** A forward jump larger than this between two ticks is a seek, not playback. */
-const MAX_TICK_SECONDS = 1;
+const MAX_TICK_SECONDS = 2.5;
+/** Cap fallback wall-clock watch delta when swiped away before the first timeUpdate tick. */
+const MAX_FALLBACK_WATCH_MS = 2_500;
 
 type ReelPlayerProps = {
   /** The reel is the one on screen: it plays; every other reel stays paused. */
@@ -26,9 +28,21 @@ type ReelPlayerProps = {
   onViewEnd?: (stats: ReelViewStats) => void;
 };
 
+type PlayerStats = {
+  durationMs: number;
+  hasLoaded: boolean;
+  hasStartedPlayback: boolean;
+  lastTime: number;
+  loops: number;
+  playingSinceMs: number | null;
+  watchMs: number;
+};
+
 /**
  * Full-bleed looping video for one reel. Tap toggles pause, double tap likes.
  * Measures real watch time (pauses and buffering excluded) for the view log.
+ * Uses `replaceAsync` (never synchronous `replace`) so iOS and Android UI
+ * threads stay responsive while swiping.
  */
 export const ReelPlayer = memo(function ReelPlayer({
   isActive,
@@ -37,7 +51,7 @@ export const ReelPlayer = memo(function ReelPlayer({
   onDoubleTap,
   onViewEnd,
 }: ReelPlayerProps) {
-  const player = useVideoPlayer(media.url, (instance) => {
+  const player = useVideoPlayer(null, (instance) => {
     instance.loop = true;
     instance.muted = isMuted;
     instance.timeUpdateEventInterval = 0.25;
@@ -47,11 +61,105 @@ export const ReelPlayer = memo(function ReelPlayer({
   const [showSpinner, setShowSpinner] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [progress, setProgress] = useState(0);
-  const statsRef = useRef({ lastTime: 0, loops: 0, watchMs: 0 });
+
+  const isMountedRef = useRef(true);
+  const loadIdRef = useRef(0);
+  const isSourceReadyRef = useRef(false);
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
+  const isUserPausedRef = useRef(isUserPaused);
+  isUserPausedRef.current = isUserPaused;
+
+  const statsRef = useRef<PlayerStats>({
+    durationMs: 0,
+    hasLoaded: false,
+    hasStartedPlayback: false,
+    lastTime: 0,
+    loops: 0,
+    playingSinceMs: null,
+    watchMs: 0,
+  });
   const lastTapRef = useRef(0);
   const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onViewEndRef = useRef(onViewEnd);
   onViewEndRef.current = onViewEnd;
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      loadIdRef.current += 1;
+    };
+  }, []);
+
+  const readPlayerDurationMs = useCallback((): number => {
+    try {
+      const duration = player.duration;
+      return Number.isFinite(duration) && duration > 0 ? Math.round(duration * 1000) : 0;
+    } catch {
+      return 0;
+    }
+  }, [player]);
+
+  // ── Async source loading (safe on unmount & source switch) ────────────
+  const loadSource = useCallback(
+    async (sourceUrl: string) => {
+      const loadId = ++loadIdRef.current;
+      isSourceReadyRef.current = false;
+      statsRef.current = {
+        ...statsRef.current,
+        durationMs: 0,
+        hasLoaded: false,
+        hasStartedPlayback: false,
+        lastTime: 0,
+        loops: 0,
+        playingSinceMs: null,
+        watchMs: 0,
+      };
+      setHasError(false);
+      setHasFirstFrame(false);
+      setProgress(0);
+
+      try {
+        // Guard keeps unit tests using minimal mocks safe; real Android/iOS always call replaceAsync.
+        if (typeof player.replaceAsync === 'function') {
+          await player.replaceAsync(sourceUrl);
+        }
+
+        if (!isMountedRef.current || loadId !== loadIdRef.current) {
+          return;
+        }
+
+        isSourceReadyRef.current = true;
+        const durationMs = readPlayerDurationMs();
+        if (durationMs > 0) {
+          statsRef.current.durationMs = durationMs;
+          statsRef.current.hasLoaded = true;
+        }
+
+        if (isActiveRef.current && !isUserPausedRef.current) {
+          try {
+            player.currentTime = 0;
+            player.play();
+          } catch {
+            // Player may be released concurrently during fast scrolling.
+          }
+        }
+      } catch {
+        if (!isMountedRef.current || loadId !== loadIdRef.current) {
+          return;
+        }
+
+        setHasError(true);
+        setShowSpinner(false);
+      }
+    },
+    [player, readPlayerDurationMs],
+  );
+
+  useEffect(() => {
+    void loadSource(media.url);
+  }, [loadSource, media.url]);
 
   // ── Play only while active ────────────────────────────────────────────
   useEffect(() => {
@@ -59,48 +167,127 @@ export const ReelPlayer = memo(function ReelPlayer({
       return;
     }
 
-    statsRef.current = { lastTime: 0, loops: 0, watchMs: 0 };
+    statsRef.current = {
+      ...statsRef.current,
+      hasStartedPlayback: false,
+      lastTime: 0,
+      loops: 0,
+      playingSinceMs: null,
+      watchMs: 0,
+    };
     setIsUserPaused(false);
-    player.currentTime = 0;
-    player.play();
+    setProgress(0);
+
+    if (isSourceReadyRef.current) {
+      try {
+        player.currentTime = 0;
+        player.play();
+      } catch {
+        // Player may be released during rapid unmounts.
+      }
+    }
 
     return () => {
-      const { loops, watchMs } = statsRef.current;
+      const stats = statsRef.current;
+      let watchMs = stats.watchMs;
 
-      // The player may already be released when the row unmounts.
-      try {
-        const durationMs = Math.round((player.duration || 0) * 1000);
-
-        player.pause();
-        onViewEndRef.current?.({ durationMs, loops, watchMs: Math.round(watchMs) });
-      } catch {
-        onViewEndRef.current?.({ durationMs: 0, loops, watchMs: Math.round(watchMs) });
+      // Capture elapsed playback if user swiped before the first timeUpdate tick fired.
+      if (watchMs === 0 && stats.hasStartedPlayback && stats.playingSinceMs !== null) {
+        const elapsed = Math.max(0, Date.now() - stats.playingSinceMs);
+        watchMs += Math.min(elapsed, stats.durationMs || MAX_FALLBACK_WATCH_MS);
       }
+
+      const liveDurationMs = readPlayerDurationMs();
+      try {
+        player.pause();
+      } catch {
+        // The player may already be released when the row unmounts.
+      }
+
+      const hasStartedPlayback = stats.hasStartedPlayback || watchMs > 0;
+      const durationMs =
+        liveDurationMs ||
+        stats.durationMs ||
+        (hasStartedPlayback && media.durationMs ? Math.round(media.durationMs) : 0);
+
+      onViewEndRef.current?.({
+        durationMs,
+        hasStartedPlayback,
+        loops: stats.loops,
+        watchMs: Math.round(watchMs),
+      });
     };
-  }, [isActive, player]);
+  }, [isActive, media.durationMs, player, readPlayerDurationMs]);
 
   useEffect(() => {
-    player.muted = isMuted;
+    try {
+      player.muted = isMuted;
+    } catch {
+      // Ignore if player has been released.
+    }
   }, [isMuted, player]);
 
-  // ── Watch time and progress ───────────────────────────────────────────
+  // ── Source metadata, playback state, and watch time ───────────────────
+  useEventListener(player, 'sourceLoad', ({ duration }) => {
+    if (Number.isFinite(duration) && duration > 0) {
+      statsRef.current.durationMs = Math.round(duration * 1000);
+      statsRef.current.hasLoaded = true;
+    }
+  });
+
+  useEventListener(player, 'playingChange', ({ isPlaying }) => {
+    const stats = statsRef.current;
+    if (isPlaying && isActiveRef.current) {
+      stats.hasStartedPlayback = true;
+      if (stats.playingSinceMs === null) {
+        stats.playingSinceMs = Date.now();
+      }
+      const durationMs = readPlayerDurationMs();
+      if (durationMs > 0) {
+        stats.durationMs = durationMs;
+        stats.hasLoaded = true;
+      }
+    } else {
+      stats.playingSinceMs = null;
+    }
+  });
+
   useEventListener(player, 'timeUpdate', ({ currentTime }) => {
     const stats = statsRef.current;
-    const delta = currentTime - stats.lastTime;
+    const durationMs = readPlayerDurationMs();
+    if (durationMs > 0) {
+      stats.durationMs = durationMs;
+      stats.hasLoaded = true;
+    }
 
-    if (delta > 0 && delta <= MAX_TICK_SECONDS) {
-      stats.watchMs += delta * 1000;
-    } else if (delta < -MAX_TICK_SECONDS) {
-      // Time went back to the start: the video looped.
-      stats.loops += 1;
+    if (isActiveRef.current) {
+      const delta = currentTime - stats.lastTime;
+
+      if (delta > 0 && delta <= MAX_TICK_SECONDS) {
+        stats.watchMs += delta * 1000;
+        stats.hasStartedPlayback = true;
+      } else if (delta < -1) {
+        // Time went back to the start: the video looped.
+        stats.loops += 1;
+        stats.hasStartedPlayback = true;
+      }
     }
 
     stats.lastTime = currentTime;
-    setProgress(player.duration > 0 ? Math.min(1, currentTime / player.duration) : 0);
+    const durationSeconds = stats.durationMs / 1000;
+    setProgress(durationSeconds > 0 ? Math.min(1, currentTime / durationSeconds) : 0);
   });
 
   // ── Loading and errors ────────────────────────────────────────────────
   useEventListener(player, 'statusChange', ({ status }) => {
+    if (status === 'readyToPlay') {
+      statsRef.current.hasLoaded = true;
+      const durationMs = readPlayerDurationMs();
+      if (durationMs > 0) {
+        statsRef.current.durationMs = durationMs;
+      }
+    }
+
     setHasError(status === 'error');
 
     if (status !== 'loading') {
@@ -150,10 +337,14 @@ export const ReelPlayer = memo(function ReelPlayer({
     singleTapTimerRef.current = setTimeout(() => {
       singleTapTimerRef.current = null;
       setIsUserPaused((paused) => {
-        if (paused) {
-          player.play();
-        } else {
-          player.pause();
+        try {
+          if (paused) {
+            player.play();
+          } else {
+            player.pause();
+          }
+        } catch {
+          // Ignore if player has been released.
         }
 
         return !paused;
@@ -162,10 +353,7 @@ export const ReelPlayer = memo(function ReelPlayer({
   };
 
   const handleRetry = () => {
-    setHasError(false);
-    setHasFirstFrame(false);
-    player.replace(media.url);
-    player.play();
+    void loadSource(media.url);
   };
 
   // A landscape video would lose most of its picture if it filled a tall screen.

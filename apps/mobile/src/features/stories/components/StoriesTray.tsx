@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 
@@ -21,11 +21,13 @@ const AVATAR_SIZE = 64;
 const RING_SIZE = AVATAR_SIZE + 8;
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
+const storyGroupKeyExtractor = (item: StoryGroup) => item.author.id;
+
 /**
  * The row of stories above the home feed: the viewer's own entry first (with
  * a button to add one), then the people they follow, unseen ones first.
  */
-export function StoriesTray({ refreshKey = 0 }: { refreshKey?: number }) {
+export const StoriesTray = memo(function StoriesTray({ refreshKey = 0 }: { refreshKey?: number }) {
   const navigation = useAppNavigation();
   const { user } = useAuthSession();
   const isFocused = useIsScreenFocused();
@@ -33,18 +35,35 @@ export function StoriesTray({ refreshKey = 0 }: { refreshKey?: number }) {
   const [isPosting, setIsPosting] = useState(false);
   // Picked and checked, waiting for the "allow anonymous interactions?" choice.
   const [pendingMedia, setPendingMedia] = useState<StoryMedia | null>(null);
+  const lastRefreshKeyRef = useRef(refreshKey);
+  const lastUserIdRef = useRef(user?.id ?? null);
 
-  const load = useCallback(() => {
-    // Best effort: the feed below works the same without the tray.
-    storyService.getFeed().then(setGroups).catch(() => undefined);
-  }, []);
+  const load = useCallback(
+    (force = false) => {
+      // Best effort: the feed below works the same without the tray.
+      storyService
+        .getFeed({ force, userId: user?.id ?? null })
+        .then(setGroups)
+        .catch(() => undefined);
+    },
+    [user?.id],
+  );
 
-  // Coming back from the viewer: the rings of what was just watched change.
+  // Uses storyService cooldown on routine focus returns; refreshes immediately on pull-to-refresh,
+  // mute changes (`refreshKey`), account switch, or after create/delete/view invalidation.
   useEffect(() => {
-    if (isFocused) {
-      load();
+    if (!isFocused) {
+      return;
     }
-  }, [isFocused, load, refreshKey]);
+
+    const currentUserId = user?.id ?? null;
+    const force =
+      refreshKey !== lastRefreshKeyRef.current ||
+      currentUserId !== lastUserIdRef.current;
+    lastRefreshKeyRef.current = refreshKey;
+    lastUserIdRef.current = currentUserId;
+    load(force);
+  }, [isFocused, load, refreshKey, user?.id]);
 
   const handleAdd = useCallback(async () => {
     if (!user || isPosting) {
@@ -100,7 +119,7 @@ export function StoriesTray({ refreshKey = 0 }: { refreshKey?: number }) {
     try {
       await storyService.create(media, user, allowAnonymous);
       showToast('Đã đăng tin. Tin sẽ hiển thị trong 24 giờ.');
-      load();
+      load(true);
     } catch (error) {
       showToast(
         error instanceof ApiError ? error.message : 'Không đăng được tin. Vui lòng thử lại.',
@@ -111,7 +130,33 @@ export function StoriesTray({ refreshKey = 0 }: { refreshKey?: number }) {
     }
   }, [load, user]);
 
-  const openViewer = (index: number) => navigation.open('StoryViewer', { groups, startIndex: index });
+  const openViewer = useCallback(
+    (index: number) => navigation.open('StoryViewer', { groups, startIndex: index }),
+    [groups, navigation],
+  );
+
+  const renderStoryItem = useCallback(
+    ({ item }: { item: StoryGroup }) => {
+      const name = item.author.displayName?.trim() || item.author.username;
+
+      return (
+        <Pressable
+          accessibilityLabel={`Xem tin của ${name}${item.hasUnseen ? ', có tin mới' : ''}`}
+          accessibilityRole="button"
+          onPress={() => openViewer(groups.indexOf(item))}
+          style={styles.item}
+        >
+          <View style={[styles.ring, item.hasUnseen ? styles.ringUnseen : styles.ringSeen]}>
+            <UserAvatar avatarUrl={item.author.avatarUrl} name={name} size={AVATAR_SIZE} />
+          </View>
+          <ClayText numberOfLines={1} style={styles.name} variant="meta">
+            {name}
+          </ClayText>
+        </Pressable>
+      );
+    },
+    [groups, openViewer],
+  );
 
   const ownIndex = groups.findIndex((group) => group.author.id === user?.id);
   const others = groups.filter((group) => group.author.id !== user?.id);
@@ -123,7 +168,7 @@ export function StoriesTray({ refreshKey = 0 }: { refreshKey?: number }) {
         contentContainerStyle={styles.content}
         data={others}
         horizontal
-        keyExtractor={(item) => item.author.id}
+        keyExtractor={storyGroupKeyExtractor}
         ListHeaderComponent={
           <View style={styles.item}>
             <Pressable
@@ -154,25 +199,7 @@ export function StoriesTray({ refreshKey = 0 }: { refreshKey?: number }) {
             </ClayText>
           </View>
         }
-        renderItem={({ item }) => {
-          const name = item.author.displayName?.trim() || item.author.username;
-
-          return (
-            <Pressable
-              accessibilityLabel={`Xem tin của ${name}${item.hasUnseen ? ', có tin mới' : ''}`}
-              accessibilityRole="button"
-              onPress={() => openViewer(groups.indexOf(item))}
-              style={styles.item}
-            >
-              <View style={[styles.ring, item.hasUnseen ? styles.ringUnseen : styles.ringSeen]}>
-                <UserAvatar avatarUrl={item.author.avatarUrl} name={name} size={AVATAR_SIZE} />
-              </View>
-              <ClayText numberOfLines={1} style={styles.name} variant="meta">
-                {name}
-              </ClayText>
-            </Pressable>
-          );
-        }}
+        renderItem={renderStoryItem}
         showsHorizontalScrollIndicator={false}
         style={styles.tray}
       />
@@ -199,7 +226,7 @@ export function StoriesTray({ refreshKey = 0 }: { refreshKey?: number }) {
       />
     </>
   );
-}
+});
 
 const styles = StyleSheet.create({
   // Ink, not the brand hue: in the tray the hue only marks unseen stories.

@@ -57,7 +57,7 @@ const AVATAR_SIZE = 40;
 // ---------------------------------------------------------------------------
 
 /** Renders the author's avatar with fallback initials. */
-function Avatar({ author }: { author: Post['author'] }) {
+const Avatar = memo(function Avatar({ author }: { author: Post['author'] }) {
   const initials = (author.displayName ?? author.username)
     .split(' ')
     .map((w) => w[0])
@@ -81,7 +81,7 @@ function Avatar({ author }: { author: Post['author'] }) {
       </View>
     )
   );
-}
+});
 
 /** Compact number formatter (1200 → "1.2K"). */
 function formatCount(n: number): string {
@@ -105,7 +105,7 @@ function formatCount(n: number): string {
  * media id. A sensitive image stays blurred under a cover until tapped; its
  * author sees it clear, as the sender of a chat image does.
  */
-function PostImage({ isOwn = false, media, single = false }: { isOwn?: boolean; media: PostMedia; single?: boolean }) {
+const PostImage = memo(function PostImage({ isOwn = false, media, single = false }: { isOwn?: boolean; media: PostMedia; single?: boolean }) {
   const [loaded, setLoaded] = useState(!single);
   const [revealed, setRevealed] = useState(false);
   const isBlurred = Boolean(media.sensitive) && !revealed && !isOwn;
@@ -126,13 +126,15 @@ function PostImage({ isOwn = false, media, single = false }: { isOwn?: boolean; 
       {isBlurred ? <SensitiveCover onReveal={() => setRevealed(true)} /> : null}
     </View>
   );
-}
+});
 
 function SlideGap() {
   return <View style={styles.slideGap} />;
 }
 
-function MediaGrid({
+const mediaKeyExtractor = (item: PostMedia) => item.id;
+
+const MediaGrid = memo(function MediaGrid({
   isOwn,
   items,
   onPressVideo,
@@ -141,6 +143,11 @@ function MediaGrid({
   items: PostMedia[];
   onPressVideo: () => void;
 }) {
+  const renderMediaItem = useCallback(
+    ({ item }: { item: PostMedia }) => <PostImage isOwn={isOwn} media={item} />,
+    [isOwn],
+  );
+
   if (items.length === 1) {
     return items[0].type === 'VIDEO' ? (
       <FeedVideo media={items[0]} onPress={onPressVideo} />
@@ -156,15 +163,15 @@ function MediaGrid({
       disableIntervalMomentum
       horizontal
       ItemSeparatorComponent={SlideGap}
-      keyExtractor={(item) => item.id}
-      renderItem={({ item }) => <PostImage isOwn={isOwn} media={item} />}
+      keyExtractor={mediaKeyExtractor}
+      renderItem={renderMediaItem}
       showsHorizontalScrollIndicator={false}
       snapToAlignment="start"
       snapToInterval={SLIDE_WIDTH + SLIDE_GAP}
       style={styles.carousel}
     />
   );
-}
+});
 
 // ---------------------------------------------------------------------------
 // Main PostCard (memoized)
@@ -275,6 +282,40 @@ export const PostCard = memo(function PostCard({
     onToggleSave?.(post);
   }, [onToggleSave, post]);
 
+  const handleOpenAuthor = useCallback(() => {
+    navigation.openProfile(post.author.id);
+  }, [navigation, post.author.id]);
+
+  const handleOpenReposter = useCallback(() => {
+    if (post.repost) {
+      navigation.openProfile(post.repost.by.id);
+    }
+  }, [navigation, post.repost]);
+
+  const handleOpenDetail = useCallback(() => {
+    navigation.open('PostDetail', { postId: post.id });
+  }, [navigation, post.id]);
+
+  const handleOpenVideo = useCallback(() => {
+    navigation.open('ReelViewer', { post });
+  }, [navigation, post]);
+
+  const handlePressComment = useCallback(() => {
+    onPressComment?.(post);
+  }, [onPressComment, post]);
+
+  const handleOpenOptions = useCallback(() => {
+    setIsOptionsModalOpen(true);
+  }, []);
+
+  const handleOpenShare = useCallback(() => {
+    setIsShareModalOpen(true);
+  }, []);
+
+  const handleLongPressLike = useCallback(() => {
+    likeButtonRef.current?.measureInWindow((x, y) => setReactionAnchor({ x, y }));
+  }, []);
+
   const displayName = post.author.displayName ?? post.author.username;
   const canRepost = !isAuthor && post.privacy !== 'ONLY_ME';
 
@@ -289,7 +330,7 @@ export const PostCard = memo(function PostCard({
     <Pressable
       accessibilityLabel={`Xem trang cá nhân của ${post.repost.by.displayName ?? post.repost.by.username}`}
       accessibilityRole="button"
-      onPress={() => navigation.openProfile(post.repost!.by.id)}
+      onPress={handleOpenReposter}
       style={styles.repostBanner}
     >
       <ClayIcon name="Repeat" size={14} weight="bold" color={clayColors.caption} />
@@ -325,7 +366,7 @@ export const PostCard = memo(function PostCard({
         <Pressable
           accessibilityLabel={`Xem trang cá nhân của ${displayName}`}
           accessibilityRole="button"
-          onPress={() => navigation.openProfile(post.author.id)}
+          onPress={handleOpenAuthor}
           style={styles.authorButton}
         >
         <Avatar author={post.author} />
@@ -352,7 +393,7 @@ export const PostCard = memo(function PostCard({
           accessibilityRole="button"
           accessibilityLabel="More options"
           hitSlop={10}
-          onPress={() => setIsOptionsModalOpen(true)}
+          onPress={handleOpenOptions}
           style={styles.moreButton}
         >
           <ClayIcon name="DotsThree" size={20} weight="bold" color={clayColors.caption} />
@@ -364,9 +405,7 @@ export const PostCard = memo(function PostCard({
         <RichText
           onPressHashtag={navigation.openHashtag}
           onPressMention={navigation.openMention}
-          onPressText={
-            isDetail ? undefined : () => navigation.open('PostDetail', { postId: post.id })
-          }
+          onPressText={isDetail ? undefined : handleOpenDetail}
           style={styles.content}
           text={post.content}
         />
@@ -378,7 +417,7 @@ export const PostCard = memo(function PostCard({
           <MediaGrid
             isOwn={isAuthor}
             items={post.media}
-            onPressVideo={() => navigation.open('ReelViewer', { post })}
+            onPressVideo={handleOpenVideo}
           />
         </View>
       )}
@@ -390,9 +429,7 @@ export const PostCard = memo(function PostCard({
             accessibilityLabel={post.isLiked ? 'Unlike post' : 'Like post'}
             accessibilityHint="Nhấn giữ để chọn cảm xúc khác"
             delayLongPress={280}
-            onLongPress={() =>
-              likeButtonRef.current?.measureInWindow((x, y) => setReactionAnchor({ x, y }))
-            }
+            onLongPress={handleLongPressLike}
             onPress={handleLike}
             ref={likeButtonRef}
             style={styles.actionButton}
@@ -423,7 +460,7 @@ export const PostCard = memo(function PostCard({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Comments"
-            onPress={() => onPressComment?.(post)}
+            onPress={handlePressComment}
             style={styles.actionButton}
             hitSlop={8}
           >
@@ -461,7 +498,7 @@ export const PostCard = memo(function PostCard({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Share post"
-            onPress={() => setIsShareModalOpen(true)}
+            onPress={handleOpenShare}
             style={[styles.actionButton, styles.shareButton]}
             hitSlop={8}
           >
@@ -469,70 +506,84 @@ export const PostCard = memo(function PostCard({
           </Pressable>
       </View>
 
-      <ReactionPicker
-        anchor={reactionAnchor}
-        onClose={() => setReactionAnchor(null)}
-        onSelect={handleReact}
-        selected={post.myReaction}
-      />
+      {reactionAnchor ? (
+        <ReactionPicker
+          anchor={reactionAnchor}
+          onClose={() => setReactionAnchor(null)}
+          onSelect={handleReact}
+          selected={post.myReaction}
+        />
+      ) : null}
 
-      {/* ── Modals ─────────────────────────────────────────── */}
-      <PostOptionsModal
-        isAuthor={isAuthor}
-        isAuthorMuted={post.isAuthorMuted}
-        isSaved={post.isSaved}
-        onChangePrivacy={() => setIsPrivacyModalOpen(true)}
-        onClose={() => setIsOptionsModalOpen(false)}
-        onDelete={() => setIsDeleteModalOpen(true)}
-        onEdit={() => setIsEditModalOpen(true)}
-        onHide={handleHide}
-        onReport={() => setReportTarget({ id: post.id, type: 'POST' })}
-        onSave={handleSave}
-        onShare={() => setIsShareModalOpen(true)}
-        onToggleMute={() => void setUserMuted(post.author.id, !post.isAuthorMuted)}
-        post={post}
-        visible={isOptionsModalOpen}
-      />
+      {/* ── Modals (mounted only while open to keep FlatList rows light) ── */}
+      {isOptionsModalOpen ? (
+        <PostOptionsModal
+          isAuthor={isAuthor}
+          isAuthorMuted={post.isAuthorMuted}
+          isSaved={post.isSaved}
+          onChangePrivacy={() => setIsPrivacyModalOpen(true)}
+          onClose={() => setIsOptionsModalOpen(false)}
+          onDelete={() => setIsDeleteModalOpen(true)}
+          onEdit={() => setIsEditModalOpen(true)}
+          onHide={handleHide}
+          onReport={() => setReportTarget({ id: post.id, type: 'POST' })}
+          onSave={handleSave}
+          onShare={() => setIsShareModalOpen(true)}
+          onToggleMute={() => void setUserMuted(post.author.id, !post.isAuthorMuted)}
+          post={post}
+          visible
+        />
+      ) : null}
 
-      <SharePostModal
-        canRepost={canRepost}
-        onClose={() => setIsShareModalOpen(false)}
-        onToggleRepost={handleToggleRepost}
-        post={post}
-        visible={isShareModalOpen}
-      />
+      {isShareModalOpen ? (
+        <SharePostModal
+          canRepost={canRepost}
+          onClose={() => setIsShareModalOpen(false)}
+          onToggleRepost={handleToggleRepost}
+          post={post}
+          visible
+        />
+      ) : null}
 
-      <ReportModal
-        onClose={() => setReportTarget(null)}
-        onReported={() => feedEvents.emitPostHidden({ postId: post.id })}
-        target={reportTarget}
-      />
+      {reportTarget ? (
+        <ReportModal
+          onClose={() => setReportTarget(null)}
+          onReported={() => feedEvents.emitPostHidden({ postId: post.id })}
+          target={reportTarget}
+        />
+      ) : null}
 
-      <EditPostModal
-        onClose={() => setIsEditModalOpen(false)}
-        post={post}
-        visible={isEditModalOpen}
-      />
+      {isEditModalOpen ? (
+        <EditPostModal
+          onClose={() => setIsEditModalOpen(false)}
+          post={post}
+          visible
+        />
+      ) : null}
 
-      <DeletePostModal
-        onClose={() => setIsDeleteModalOpen(false)}
-        post={post}
-        visible={isDeleteModalOpen}
-      />
+      {isDeleteModalOpen ? (
+        <DeletePostModal
+          onClose={() => setIsDeleteModalOpen(false)}
+          post={post}
+          visible
+        />
+      ) : null}
 
-      <PostPrivacyModal
-        currentPrivacy={post.privacy ?? 'PUBLIC'}
-        onClose={() => setIsPrivacyModalOpen(false)}
-        onSelectPrivacy={async (newPrivacy) => {
-          try {
-            const updated = await postService.updatePrivacy(post.id, newPrivacy, post);
-            feedEvents.emitPostUpdated(updated);
-          } catch (error) {
-            console.error('Update privacy failed:', error);
-          }
-        }}
-        visible={isPrivacyModalOpen}
-      />
+      {isPrivacyModalOpen ? (
+        <PostPrivacyModal
+          currentPrivacy={post.privacy ?? 'PUBLIC'}
+          onClose={() => setIsPrivacyModalOpen(false)}
+          onSelectPrivacy={async (newPrivacy) => {
+            try {
+              const updated = await postService.updatePrivacy(post.id, newPrivacy, post);
+              feedEvents.emitPostUpdated(updated);
+            } catch (error) {
+              console.error('Update privacy failed:', error);
+            }
+          }}
+          visible
+        />
+      ) : null}
     </ClaySurface>
   );
 });

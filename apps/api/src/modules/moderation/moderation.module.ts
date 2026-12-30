@@ -1,11 +1,14 @@
 import { Global, Module } from '@nestjs/common';
 
+import { StorageModule } from '../storage/storage.module';
+import { ContentIntelligenceService } from './content-intelligence.service';
 import { ImageModerationService } from './image-moderation.service';
 
 // Global: một phiên ONNX dùng chung cho mọi module (nạp mô hình một lần).
 @Global()
 @Module({
-    providers: [ImageModerationService],
-    exports: [ImageModerationService],
+    imports: [StorageModule],
+    providers: [ImageModerationService, ContentIntelligenceService],
+    exports: [ImageModerationService, ContentIntelligenceService],
 })
 export class ModerationModule { }

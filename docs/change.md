@@ -1920,3 +1920,271 @@ Owner-approved reduced plan (DEC-026), parts 1 and 2 built by five parallel agen
 ### Files
 
 - `apps/api/**` (auth, messages, posts, reels, stories, search, storage, notifications, admin, reports, comments, users, mail, scripts, prisma), `apps/mobile/**` (auth, messages, feed, post, profile, settings, notifications, onboarding, search, reel, stories, navigation, tests, app.json), `docker-compose.yml`, `docs/handover/`, `docs/api-contract.md`, `docs/deploy.md`, `docs/moderation/MODERATION_PLAN.md`, `docs/legal/README.md`, `README.md`, `apps/api/README.md`, `docs/decisions.md`, `docs/change.md`
+
+
+## 2026-11-11 - Add comprehensive AI context documentation (PROJECT_CONTEXT.md)
+
+### Task
+
+Create a detailed Vietnamese Markdown context document (`PROJECT_CONTEXT.md`) describing all existing parts of the project (architecture, 16 backend modules, 24 Prisma models, 13 mobile feature modules, navigation, design system, security/moderation model, testing suites, and known limitations) to serve as input context for AI agents.
+
+### Changed
+
+- Added `PROJECT_CONTEXT.md` at the repository root, synthesizing the current implementation across `apps/api`, `apps/mobile`, `prisma/schema.prisma`, `docs/api-contract.md`, `docs/decisions.md`, `docs/moderation/MODERATION_PLAN.md`, and `docs/handover/`.
+- No application source code modified.
+
+### Platforms run
+
+- Documentation only (no code changes). **Android: not run. iPhone: not run.**
+
+### Files
+
+- `PROJECT_CONTEXT.md`, `docs/change.md`
+
+## 2026-12-17 - Phase 1: Cloudflare R2 storage compatibility & moderation/personalization schema
+
+### Task
+
+Execute Phase 1 only: make `apps/api/src/modules/storage/` compatible with Cloudflare R2 (`S3_ENDPOINT` HTTPS, `S3_REGION=auto`, object-scoped tokens) while preserving local MinIO, update `docs/api-contract.md` before schema changes, add moderation and personalization models/columns to `apps/api/prisma/schema.prisma`, create a new pgvector SQL migration, and verify Prisma generation + TypeScript compilation.
+
+### Changed
+
+- **Storage (`apps/api/src/modules/storage/`):**
+  - `media-url.ts`: added `storageEndpoint()`, `storageRegion()`, `isLoopbackEndpoint()`, `isCloudflareR2Endpoint()`, and credential fallback (`S3_ACCESS_KEY_ID` / `S3_ACCESS_KEY`, `S3_SECRET_ACCESS_KEY` / `S3_SECRET_KEY`). Configured `S3Client` with `forcePathStyle: true`, `requestChecksumCalculation: 'WHEN_REQUIRED'`, and `responseChecksumValidation: 'WHEN_REQUIRED'` so `@aws-sdk/client-s3` presigned PUT/GET URLs omit incompatible SDK checksum parameters on Cloudflare R2 while preserving loopback host rewriting in `publicEndpoint()` for local MinIO (`localhost`, `127.0.0.1`, `::1`). Normalized leading slashes on `s3:` keys in `resolveMediaUrls()`.
+  - `media-url.interceptor.ts`: added defensive `context.getType() !== 'http'` guard before reading `request.hostname`.
+  - `storage.service.ts`: refactored `onModuleInit()` into per-bucket `ensureBucket()` checks so `AccessDenied` (403) on `HeadBucketCommand`, `CreateBucketCommand`, or `PutBucketPolicyCommand` logs a warning and skips cleanly without crashing startup when using object-scoped R2 API tokens; skipped `PutBucketPolicyCommand` for Cloudflare R2 endpoints.
+- **API contract (`docs/api-contract.md`):** Documented Phase 1 storage behavior (`s3:`, `s3p:`, presigned PUT/GET) and the new database fields/models (`Post.category`, `Post.moderationStatus`, `Tag`, `PostTag`, `UserInterest`, `PostEmbedding`, `UserVector`) prior to modifying `schema.prisma`. No breaking API endpoint or `visiblePostWhere` changes.
+- **Prisma schema & migration (`apps/api/prisma/`):**
+  - `schema.prisma`: added `category` (`String?`) and `moderationStatus` (`String @default("APPROVED")`) plus indexes and relations on `Post`; added relations on `User`; added `Tag`, `PostTag`, `UserInterest`, `PostEmbedding` (`Unsupported("vector(768)")`), and `UserVector` (`Unsupported("vector(768)")`). Regenerated Prisma Client (`src/generated/prisma`).
+  - `migrations/20261217163500_add_moderation_personalization_schema/migration.sql`: new additive migration with `CREATE EXTENSION IF NOT EXISTS vector;`, `ALTER TABLE "Post"`, `CREATE TABLE` for the 5 new models, foreign keys, indexes, and `CREATE INDEX "PostEmbedding_embedding_hnsw_idx" ON "PostEmbedding" USING hnsw ("embedding" vector_cosine_ops);`. None of the 17 existing migration directories were modified.
+
+### Checks
+
+- `npx.cmd prisma validate` (in `apps/api`): passed.
+- `npx.cmd prisma generate` (in `apps/api`): passed (Generated Prisma Client 7.10.0 to `src/generated/prisma`).
+- `pnpm.cmd run typecheck` (`tsc --noEmit` in `apps/api`): passed with 0 errors.
+- `pnpm.cmd run build` (`nest build` in `apps/api`): passed with 0 errors.
+- Compiled storage verification (`node -e` against `apps/api/dist/src/modules/storage/`): verified R2 `resolveMediaUrls()` (`s3:`, `s3p:`, plain text untouched, `auto` region, no checksum query params), `MediaUrlInterceptor` HTTP and non-HTTP guard, `createUploadUrl()` presigned PUT URL, `StorageService.onModuleInit()` skipping `AccessDenied` without crashing, and local MinIO `10.0.2.2` host rewriting + bucket/policy creation (with mocked `client.send`).
+- Online Supabase DB migration apply (`prisma migrate deploy`): **not run** (per Phase 1 scope, SQL migration created locally only).
+
+### Platforms run
+
+- Backend API build, Prisma generation, and Node storage verification only. **Android: not run. iPhone: not run.**
+
+### Files
+
+- `apps/api/src/modules/storage/media-url.ts`
+- `apps/api/src/modules/storage/media-url.interceptor.ts`
+- `apps/api/src/modules/storage/storage.service.ts`
+- `docs/api-contract.md`
+- `apps/api/prisma/schema.prisma`
+- `apps/api/prisma/migrations/20261217163500_add_moderation_personalization_schema/migration.sql`
+- `docs/change.md`
+
+## 2026-12-17 - Phase 2: 2-in-1 Content Intelligence, pgvector embeddings & 3-report auto-hide
+
+### Task
+
+Execute Phase 2 only: add shared 15 core categories, implement asynchronous 2-in-1 AI moderation + auto-tagging + 768-dim Gemini embedding pipeline (`ContentIntelligenceService`) with local ONNX/Regex fallback, add 3-distinct-reporter auto-hide (`PENDING`) and visibility/Reels/Admin synchronization, update `docs/api-contract.md`, verify `tsc --noEmit` + `nest build` + mocked unit tests, and append `docs/change.md`.
+
+### Changed
+
+- **Moderation & Categories (`apps/api/src/modules/moderation/`):**
+  - `core-categories.ts` (new): exported the 15 `CORE_CATEGORIES` constants (`AM_THUC` ... `TIN_TUC_XA_HOI`), `CoreCategory` type, `isCoreCategory()`, and `normalizeCoreCategory()`.
+  - `content-intelligence.service.ts` (new): implemented `schedulePostAnalysis()` (fire-and-forget) and `analyzePost()`:
+    - Step A: extracts and normalizes manual `#hashtag` slugs (`extractManualHashtags`, `normalizeTagSlug`) and evaluates `hasScamWarning()` from `text-safety.ts`.
+    - Step B: loads up to 2 post images or video thumbnails via `StorageService.getObjectBuffer()` and calls Gemini Flash REST API (`GEMINI_MODEL`, default `gemini-2.5-flash`, `responseMimeType: "application/json"`, `AbortSignal.timeout(15_000)`). Downgrades `Post.moderationStatus` only on clear AI violations (`PENDING`/`REJECTED`), updates `Post.category` and `PostMedia.sensitive`. On missing `GEMINI_API_KEY`, timeout, HTTP error/429, or invalid JSON, falls back cleanly without throwing, keeps `APPROVED`, and runs `ImageModerationService` (ONNX) on unchecked visual assets when ready.
+    - Step C: merges manual + auto tags (max 8/post), upserts `Tag`, and inserts deduplicated `PostTag` rows while incrementing `Tag.postCount` only for newly linked tags.
+    - Step D: calls Gemini Embedding REST API (`GEMINI_EMBEDDING_MODEL`, default `gemini-embedding-001`, `outputDimensionality: 768`, `AbortSignal.timeout(10_000)`), validates 768 finite numbers, and upserts into `PostEmbedding` via `$executeRaw` (`::vector`), skipping cleanly with a warning on failure.
+  - `moderation.module.ts`: imported `StorageModule`, registered and exported `ContentIntelligenceService` (kept `ModerationModule` `@Global()` so `AppModule` order `SearchModule` before `UsersModule` is unchanged).
+- **Storage & Posts:**
+  - `storage.service.ts`: added `getObjectBuffer()` using `GetObjectCommand` for `s3:` and `s3p:` keys (up to 10 MB, returning `null` on missing/error).
+  - `posts.service.ts`: injected `ContentIntelligenceService` and invoked `schedulePostAnalysis(post.id)` after `create()` (`POST /api/posts`) and `createWithMedia()` (`POST /api/posts/media`).
+  - `post-view.ts`: updated `visiblePostWhere()` to hide `moderationStatus = "REJECTED"` posts from non-authors while keeping author visibility on their profile; added `category` and `moderationStatus` to `postSelect()` / `toPostDto()`.
+- **Reports, Admin & Reels:**
+  - `reports.service.ts`: in `POST /api/reports` for `targetType = "POST"`, counts distinct `OPEN` `reporterId`s and automatically sets `Post.moderationStatus = "PENDING"` when `>= 3` distinct reporters report the post.
+  - `admin.service.ts`: in `resolveReport()` for `POST`, `DISMISS` restores `PENDING` -> `APPROVED`, and `REMOVE_CONTENT` sets `deletedAt` and `moderationStatus = "REJECTED"`.
+  - `reels.service.ts`: restricted `GET /api/reels/feed` to `moderationStatus = "APPROVED"` videos.
+- **Docs & Tests:**
+  - `docs/api-contract.md`: documented Phase 2 additive `Post` fields, 15 categories, async AI pipeline, visibility/Reels rules, and 3-report auto-hide.
+  - `apps/api/scripts/content-intelligence.test.cjs` (new): standalone Node test script covering `CORE_CATEGORIES`, hashtag normalization, Gemini Flash + 768-dim embedding success + idempotent `Tag.postCount`, NSFW `PENDING`/`REJECTED` downgrade, missing-key/429/bad-vector fallbacks, 3-report auto-hide, Admin `DISMISS`/`REMOVE_CONTENT`, `visiblePostWhere`, and `ReelsService.getFeed`.
+
+### Checks
+
+- `pnpm.cmd run typecheck` (`tsc --noEmit` in `apps/api`): passed with 0 errors.
+- `pnpm.cmd run build` (`nest build` in `apps/api`): passed with 0 errors.
+- `node apps/api/scripts/content-intelligence.test.cjs`: passed (`ALL PHASE 2 TESTS PASSED`).
+- Live API + DB + Gemini integration test: **not run** (verified with mocked Prisma/Storage/fetch unit checks in `content-intelligence.test.cjs`).
+
+### Platforms run
+
+- Backend API build, TypeScript check, and Node mock unit tests only. **Android: not run. iPhone: not run.**
+
+### Files
+
+- `apps/api/src/modules/moderation/core-categories.ts`
+- `apps/api/src/modules/moderation/content-intelligence.service.ts`
+- `apps/api/src/modules/moderation/moderation.module.ts`
+- `apps/api/src/modules/storage/storage.service.ts`
+- `apps/api/src/modules/posts/posts.service.ts`
+- `apps/api/src/modules/posts/post-view.ts`
+- `apps/api/src/modules/reports/reports.service.ts`
+- `apps/api/src/modules/admin/admin.service.ts`
+- `apps/api/src/modules/reels/reels.service.ts`
+- `apps/api/scripts/content-intelligence.test.cjs`
+- `docs/api-contract.md`
+- `docs/change.md`
+
+## 2026-12-18 - Phase 3: Shared Personalization Signal Tracker (UserInterest & UserVector)
+
+### Task
+
+Execute Phase 3 only: build `PersonalizationModule` (`UserProfileTrackerService`) to track Post and Reels interactions into `UserInterest` and `UserVector` asynchronously without altering feed ranking (Phase 4), `apps/mobile/`, `.env`, or any Prisma migrations.
+
+### Changed
+
+- **Personalization (`apps/api/src/modules/personalization/`):**
+  - `user-profile-tracker.service.ts` (new): depends only on `PrismaService`; defines `INTERACTION_WEIGHTS` (`COMPLETE: +3`, `LIKE: +4`, `REPLAY: +5`, `COMMENT: +5`, `SAVE: +6`, `REPOST: +7`, `SKIP: -2`, `HIDE: -10`, `NOT_INTERESTED: -10`). Implements `scheduleTrack()` (fire-and-forget) and `trackInteraction()` (skipping missing/deleted/self-authored posts, applying 14-day half-life decay and `[-50, 200]` clamping for `CATEGORY`, `TAG`, and `AUTHOR` in `UserInterest`, and initializing or `0.8/0.2` blending + L2 unit-normalizing 768-dim vectors in `UserVector` via `$queryRaw`/`$executeRaw` when `delta >= 3` and `PostEmbedding` exists).
+  - `personalization.module.ts` (new): imports `PrismaModule`, provides and exports `UserProfileTrackerService`.
+  - `apps/api/src/app.module.ts`: registered `PersonalizationModule` while keeping `SearchModule` before `UsersModule`.
+- **Interaction hooks (response shapes unchanged):**
+  - `reels.module.ts` & `reels.service.ts`: deduplicates `eventId`s both within the batch and against existing `ContentInteraction` rows before `createMany`, then calls `scheduleTrack()` only for newly inserted events of types `COMPLETE`, `REPLAY`, `SKIP`, `NOT_INTERESTED`, `LIKE`, `SAVE`.
+  - `likes.module.ts` & `likes.service.ts`: calls `scheduleTrack(userId, postId, 'LIKE')` only when a new `Like` row is created (`created.count > 0`, not when changing reaction type).
+  - `comments.module.ts` & `comments.service.ts`: calls `scheduleTrack(userId, postId, 'COMMENT')` after creating a top-level comment or reply.
+  - `posts.module.ts`, `posts.service.ts` & `posts.controller.ts`: calls `scheduleTrack()` on newly created `SAVE`, `REPOST`, `HIDE`, and `NOT_INTERESTED` actions (`created.count > 0`).
+- **Docs & Tests:**
+  - `docs/api-contract.md`: documented Phase 3 internal tracking behavior and contract stability.
+  - `apps/api/scripts/user-profile-tracker.test.cjs` (new): standalone Node test script verifying weights, 14-day half-life decay, `[-50, 200]` clamping, skipping missing/deleted/self-authored posts, `UserInterest` updates, 768-dim `UserVector` init + `0.8/0.2` L2 blending, DB/vector error resilience, and duplicate-prevention hooks across `ReelsService`, `LikesService`, `CommentsService`, and `PostsService`.
+
+### Checks
+
+- `pnpm.cmd run typecheck` (`tsc --noEmit` in `apps/api`): passed with 0 errors.
+- `pnpm.cmd run build` (`nest build` in `apps/api`): passed with 0 errors.
+- `node apps/api/scripts/user-profile-tracker.test.cjs`: passed (`ALL PHASE 3 TESTS PASSED`).
+- `node apps/api/scripts/content-intelligence.test.cjs`: passed (`ALL PHASE 2 TESTS PASSED`).
+- Live DB + pgvector integration test: **not run** (verified with mocked Prisma/service unit tests).
+
+### Platforms run
+
+- Backend API build, TypeScript check, and Node mock unit tests only. **Android: not run. iPhone: not run.**
+
+### Files
+
+- `apps/api/src/modules/personalization/user-profile-tracker.service.ts`
+- `apps/api/src/modules/personalization/personalization.module.ts`
+- `apps/api/src/app.module.ts`
+- `apps/api/src/modules/reels/reels.module.ts`
+- `apps/api/src/modules/reels/reels.service.ts`
+- `apps/api/src/modules/likes/likes.module.ts`
+- `apps/api/src/modules/likes/likes.service.ts`
+- `apps/api/src/modules/comments/comments.module.ts`
+- `apps/api/src/modules/comments/comments.service.ts`
+- `apps/api/src/modules/posts/posts.module.ts`
+- `apps/api/src/modules/posts/posts.service.ts`
+- `apps/api/src/modules/posts/posts.controller.ts`
+- `apps/api/scripts/user-profile-tracker.test.cjs`
+- `docs/api-contract.md`
+- `docs/change.md`
+
+## 2026-12-18 - Phase 4: 4-Stage Personalization Recommendation Funnel
+
+### Task
+
+Execute Phase 4 only: build the 4-stage personalized recommendation funnel (`RecommendationService`) for Reels (`GET /api/reels/feed`) and page-1 freshness-first personalization for Home Feed (`GET /api/posts/feed`) while keeping 100% of existing JSON response shapes, keeping `SearchModule` before `UsersModule` in `app.module.ts`, and leaving `apps/mobile/`, `.env`, and migrations untouched.
+
+### Changed
+
+- **Personalization (`apps/api/src/modules/personalization/`):**
+  - `recommendation.service.ts` (new): depends only on `PrismaService`. Implements the 4-stage funnel for Reels:
+    - Stage 1 (Candidate Generation, up to ~200 unique posts): Branch A semantic retrieval via pgvector `<=>` (`PostEmbedding` x `UserVector`, top ~60, safe cold-start fallback on missing vector or `$queryRaw` error); Branch B followed authors + 14-day decayed `UserInterest` (`CATEGORY`, `TAG`, `AUTHOR`, up to ~80); Branch C newest/exploration reels (up to ~60).
+    - Stage 2 (Hard Filtering): enforces `visiblePostWhere(viewerId, [...blocked, ...muted])`, `reelEligible: true`, `moderationStatus: "APPROVED"`, `hiddenBy: { none: { userId } }`, and `exclude`.
+    - Stage 3 (Multi-Signal Scoring): combines cosine similarity (`vectorScore`), 14-day decayed `interestScore` (preserving negative penalties for `SKIP`/`HIDE`/`NOT_INTERESTED`), `socialScore` (`FOLLOWING`), log engagement, freshness, and 7-day seen penalty (`-100`), assigning `reason.code` (`FOLLOWING`, `FOR_YOU`, `EXPLORE`, `TRENDING`, `FRESH`).
+    - Stage 4 (Diversity Re-ranking): caps consecutive runs at `<= 2` per author and `<= 3` per category when alternatives exist, and injects ~20% `EXPLORE` slots (every 5th position) from unseen non-top-category candidates.
+    - Also provides `rankHomeFeedPage()` for page-1 freshness-first feed personalization with `UserInterest` + `UserVector` cosine boost and author/category diversity.
+  - `personalization.module.ts`: registered and exported `RecommendationService`.
+- **Feed integrations (response shapes preserved):**
+  - `reels.service.ts`: delegated `GET /api/reels/feed` to `RecommendationService.getReelsFeed()`.
+  - `posts.service.ts`: upgraded `GET /api/posts/feed` page 1 with `RecommendationService.rankHomeFeedPage()` (loading `PostTag` slugs for page-1 items) while keeping deep pages chronological and preserving `{ data: [{ type: "POST" | "REPOST", ... }], meta: { page, limit, total, totalPages } }`.
+- **Docs & Tests:**
+  - `docs/api-contract.md`: documented the 4-stage Reels recommendation funnel and page-1 Home Feed personalization.
+  - `apps/api/scripts/recommendation.test.cjs` (new): standalone Node test script covering multi-signal vector+interest+following ranking, cold-start & `$queryRaw` error fallback, negative `UserInterest` penalty, diversity re-ranking (`<= 2` author, `<= 3` category, 5th-slot `EXPLORE`), hard filtering + 7-day seen penalty, and Home Feed page-1 freshness-first personalization.
+
+### Checks
+
+- `pnpm.cmd run typecheck` (`tsc --noEmit` in `apps/api`): passed with 0 errors.
+- `pnpm.cmd run build` (`nest build` in `apps/api`): passed with 0 errors.
+- `node apps/api/scripts/recommendation.test.cjs`: passed (`ALL PHASE 4 TESTS PASSED`).
+- `node apps/api/scripts/user-profile-tracker.test.cjs`: passed (`ALL PHASE 3 TESTS PASSED`).
+- `node apps/api/scripts/content-intelligence.test.cjs`: passed (`ALL PHASE 2 TESTS PASSED`).
+- Live DB + pgvector integration test: **not run** (verified with mocked Prisma unit tests).
+
+### Platforms run
+
+- Backend API build, TypeScript check, and Node mock unit tests only. **Android: not run. iPhone: not run.**
+
+### Files
+
+- `apps/api/src/modules/personalization/recommendation.service.ts`
+- `apps/api/src/modules/personalization/personalization.module.ts`
+- `apps/api/src/modules/reels/reels.service.ts`
+- `apps/api/src/modules/posts/posts.service.ts`
+- `apps/api/scripts/recommendation.test.cjs`
+- `docs/api-contract.md`
+- `docs/change.md`
+
+## 2026-12-28 - Phase 5: Real-Environment Verification (Supabase, Cloudflare R2, Gemini AI, RecSys) & Hardening Patches
+
+### Task
+
+Summarize Phase 5 real-environment verification (Supabase pgvector, Cloudflare R2, Gemini AI, 4-stage RecSys), backend classification/retry and 0-ms `SKIP` hardening, mobile Reels/Home/Stories fixes, `.env.example` cleanup, `docs/api-contract.md` reconciliation, and fixing the `reelViewTracker.test.tsx` unit test suite on branch `feat/reels-r2-recsys`. No automatic commit or merge to `main`.
+
+### Changed
+
+- **Backend AI classification & retry resilience (`apps/api/src/modules/moderation/`):**
+  - `core-categories.ts`: added `CORE_CATEGORY_DESCRIPTIONS` (15 Vietnamese descriptions/keywords) and `CORE_CATEGORY_ALIASES`; upgraded `normalizeCoreCategory()` with Vietnamese diacritic stripping (`normalizeVietnamese`), space/hyphen normalization, uppercase, and alias mapping.
+  - `content-intelligence.service.ts`: switched default model to `gemini-3.5-flash-lite` with camelCase `inlineData`, added 15-category descriptions and classification rules (`DOI_SONG_VLOG` last resort, meme/troll -> `HAI_HUOC`, prioritize image/thumbnail on short captions), locked `classification.primaryCategory` via `generationConfig.responseSchema` enum, warned on invalid raw categories, auto-upgraded `null`/`DOI_SONG_VLOG` from `autoTags`, added HTTP 503/429/network retry (up to 2 retries, backoff `1500ms * attempt`), optional `GEMINI_FALLBACK_MODEL` single attempt after primary 503/429 exhaustion, and HTTP 400 text-only retry retaining local ONNX fallback.
+- **Backend Reels 0-ms `SKIP` guard (`apps/api/src/modules/reels/reels.service.ts`):**
+  - Skipped `userProfileTracker.scheduleTrack` when `eventType === 'SKIP' && watchMs === 0 && durationMs === 0` so unloaded/failed videos do not penalize `UserInterest`.
+- **Mobile Reels, Home feed & Stories optimization (`apps/mobile/src/`):**
+  - `ReelPlayer.tsx`, `useReelViewTracker.ts`, `reel/types.ts`: replaced synchronous `player.replace(...)` with `player.replaceAsync(...)` (with unmount/stale-load cancellation and rejection handling), reported real `durationMs`/`watchMs`/`hasStartedPlayback` from `expo-video`, and suppressed emitting `SKIP` when `watchMs === 0 && durationMs === 0 && !hasStartedPlayback`.
+  - `PostCard.tsx`, `HomeScreen.tsx`: memoized list callbacks/components, conditionally mounted modals only when open, and tuned `FlatList` batching (`initialNumToRender={4}`, `maxToRenderPerBatch={4}`, `updateCellsBatchingPeriod={50}`, `windowSize={5}`, `removeClippedSubviews={false}` for Android/iOS compatibility).
+  - `storyService.ts`, `StoriesTray.tsx`: wrapped `StoriesTray` in `memo(...)`; added 30s passive feed cooldown, in-flight deduplication, per-`userId` cache reset, and automatic invalidation on `create()`, `remove()`, and `markViewed()` while keeping forced refresh for pull-to-refresh/mute/account switch.
+- **Config, Docs & Tests:**
+  - `apps/api/.env.example`: placeholders only (no real secrets); clarified `S3_PRIVATE_BUCKET` covers post images/videos/thumbnails, stories, and chat images (`s3p:`); commented out duplicate Cloudflare R2 block so MinIO defaults stay intact; documented `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, and `GEMINI_EMBEDDING_MODEL`.
+  - `docs/api-contract.md`: updated Phase 2 default model reference and appended Phase 5 reconciled contract for `POST /api/media/upload-url`, `POST /api/posts/media`, `GET /api/reels/feed`, `POST /api/interactions`, and non-breaking mobile behaviors.
+  - `apps/api/scripts/content-intelligence.test.cjs` & `apps/api/scripts/user-profile-tracker.test.cjs`: expanded coverage for `normalizeCoreCategory`, `responseSchema`, `autoTags` upgrade, HTTP 400 text-only retry, HTTP 503/429 retry + `GEMINI_FALLBACK_MODEL`, and 0-ms `SKIP` guard.
+  - `apps/mobile/__tests__/reelViewTracker.test.tsx`: fixed async `act`/`unmount` scoping and `jest.isolateModules` promise awaiting so all 6 tests execute cleanly with no open handles or `act` warnings.
+
+### Checks
+
+- `apps/api` `npx.cmd tsc --noEmit`: passed (exit 0).
+- `node apps/api/scripts/content-intelligence.test.cjs`: passed (`ALL PHASE 2 TESTS PASSED`).
+- `node apps/api/scripts/user-profile-tracker.test.cjs`: passed (`ALL PHASE 3 TESTS PASSED`).
+- `apps/mobile` `npx.cmd tsc --noEmit`: passed (exit 0).
+- `apps/mobile` `npx.cmd jest __tests__/reelViewTracker.test.tsx --verbose`: passed (6 passed, 0 failed, clean exit).
+- `apps/mobile` `pnpm.cmd test`: passed (16 passed, 3 skipped live suites; 119 passed, 39 skipped, 0 failed).
+- Note (pre-existing, outside this patch): `apps/api/scripts/recommendation.test.cjs` uses hard-coded `2026-12-18` dates that can drift relative to current wall clock (`Date.now()`); not modified here.
+
+### Platforms run
+
+- **Android (Expo Go): đã chạy thật** (kiểm thử thực tế với Supabase, Cloudflare R2, Gemini AI, RecSys và các bản vá).
+- **iPhone (iOS): chưa chạy thật** trên đợt kiểm thử/sửa này.
+
+### Files
+
+- `apps/api/.env.example`
+- `apps/api/scripts/content-intelligence.test.cjs`
+- `apps/api/scripts/user-profile-tracker.test.cjs`
+- `apps/api/src/modules/moderation/content-intelligence.service.ts`
+- `apps/api/src/modules/moderation/core-categories.ts`
+- `apps/api/src/modules/reels/reels.service.ts`
+- `apps/mobile/__tests__/reelViewTracker.test.tsx`
+- `apps/mobile/src/features/feed/components/PostCard.tsx`
+- `apps/mobile/src/features/feed/screens/HomeScreen.tsx`
+- `apps/mobile/src/features/reel/components/ReelPlayer.tsx`
+- `apps/mobile/src/features/reel/hooks/useReelViewTracker.ts`
+- `apps/mobile/src/features/reel/types.ts`
+- `apps/mobile/src/features/stories/components/StoriesTray.tsx`
+- `apps/mobile/src/features/stories/services/storyService.ts`
+- `docs/api-contract.md`
+- `docs/change.md`

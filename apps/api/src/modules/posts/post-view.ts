@@ -54,8 +54,10 @@ export function visiblePostWhere(
         ...(blockedIds.length ? { authorId: { notIn: blockedIds } } : {}),
         OR: [
             // Bài công khai của tài khoản riêng tư chỉ dành cho người theo dõi.
+            // Ẩn bài bị từ chối kiểm duyệt (REJECTED) với người không phải tác giả.
             {
                 privacy: 'PUBLIC',
+                moderationStatus: { not: 'REJECTED' },
                 author: {
                     OR: [
                         { isPrivate: false },
@@ -66,6 +68,7 @@ export function visiblePostWhere(
             { authorId: viewerId },
             {
                 privacy: 'FRIENDS',
+                moderationStatus: { not: 'REJECTED' },
                 author: {
                     followers: { some: { followerId: viewerId } },
                     following: { some: { followingId: viewerId } },
@@ -86,6 +89,8 @@ export function postSelect(viewerId: string) {
         id: true,
         content: true,
         privacy: true,
+        category: true,
+        moderationStatus: true,
         createdAt: true,
         updatedAt: true,
         author: {
@@ -124,6 +129,8 @@ export function toPostDto(post: PostRow) {
         id: post.id,
         content: post.content,
         privacy: post.privacy,
+        category: post.category,
+        moderationStatus: post.moderationStatus,
         createdAt: post.createdAt,
         updatedAt: post.updatedAt,
         author,

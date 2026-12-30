@@ -179,7 +179,12 @@ export class PostsController {
         @Request() request: { user: { userId: string } },
         @Param('id') id: string,
     ) {
-        return this.postsService.setHidden(id, request.user.userId, true);
+        return this.postsService.setHidden(
+            id,
+            request.user.userId,
+            true,
+            'NOT_INTERESTED',
+        );
     }
 
     @Post(':id/hide')
@@ -191,6 +196,7 @@ export class PostsController {
             id,
             request.user.userId,
             true,
+            'HIDE',
         );
     }
 

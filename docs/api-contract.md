@@ -595,3 +595,129 @@ Links in messages: no API change. The app makes URLs tappable and warns on suspi
 - **Dead tokens.** The Expo ticket for each message is read; a token whose ticket says `DeviceNotRegistered` is deleted. Receipts (`/push/getReceipts`) are not read yet.
 - **`EXPO_PUSH_URL`** (optional server env var, default `https://exp.host/--/api/v2/push/send`): only for tests against a fake push server (`apps/api/scripts/push-smoke.cjs`).
 - **Paging** (already supported, now used by the app): `GET /notifications?page=&limit=` (limit ≤ 50) returns `meta: { page, limit, total, unreadCount, totalPages }`, where `total` and `unreadCount` cover every page; `GET /users/search?q=&page=&limit=` returns `meta: { page, limit, total, totalPages }`. The app asks for 20 per page and loads the next page while scrolling.
+
+## Phase 1: Cloudflare R2 storage & Moderation/Personalization schema (2026-12-17)
+
+### Compatibility & visibility
+
+- **No breaking API changes:** Existing REST and Socket.IO endpoint paths, request payloads, response shapes, and `visiblePostWhere` visibility rules remain unchanged for both Android and iOS clients.
+
+### Storage (Cloudflare R2 & local MinIO)
+
+- **Public media (`s3:<key>`):** `MediaUrlInterceptor` and `resolveMediaUrls()` resolve `s3:` values against `S3_PUBLIC_URL` when set (e.g., Cloudflare R2 `r2.dev` or custom domain), or fall back to `${publicEndpoint}/${S3_BUCKET}` for local MinIO.
+- **Private media (`s3p:<key>`):** `MediaUrlInterceptor` and `resolveMediaUrls()` resolve `s3p:` values to 1-hour SigV4 Presigned GET URLs (`GetObjectCommand`) against `S3_PRIVATE_BUCKET`.
+- **Direct uploads (`POST /media/upload-url`):** Issues 10-minute SigV4 Presigned PUT URLs (`PutObjectCommand`) into `S3_PRIVATE_BUCKET`.
+- **R2 & MinIO configuration:** Supports HTTPS Cloudflare R2 endpoints (`S3_REGION=auto`, `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` with fallback to `S3_ACCESS_KEY` / `S3_SECRET_KEY`, `forcePathStyle: true`, and `WHEN_REQUIRED` checksum settings so presigned PUT/GET URLs omit incompatible SDK checksum query params) as well as local MinIO. Startup bucket checks safely skip `AccessDenied` responses for object-scoped R2 tokens when buckets are pre-created.
+
+### Database schema additions (Moderation & Personalization foundation)
+
+- **`Post` new columns:**
+  - `category` (`String?`, nullable): optional post content category.
+  - `moderationStatus` (`String`, default `"APPROVED"`): `"PENDING" | "APPROVED" | "REJECTED"`.
+- **New tables:**
+  - `Tag`: `id` (CUID PK), `slug` (`String`, unique), `category` (`String?`), `postCount` (`Int`, default `0`), `createdAt`, `updatedAt`.
+  - `PostTag`: `postId`, `tagId` (composite PK `[postId, tagId]`, cascade delete on `Post` and `Tag`).
+  - `UserInterest`: `id` (CUID PK), `userId` (FK -> `User` cascade), `targetType` (`"CATEGORY" | "TAG" | "AUTHOR"`), `targetValue` (`String`), `score` (`Float`, default `0`), `updatedAt`; unique `[userId, targetType, targetValue]`.
+  - `PostEmbedding`: `postId` (PK, FK -> `Post` cascade), `embedding` (`vector(768)` via `pgvector`, indexed with HNSW `vector_cosine_ops`), `updatedAt`.
+  - `UserVector`: `userId` (PK, FK -> `User` cascade), `embedding` (`vector(768)` via `pgvector`), `updatedAt`.
+
+## Phase 2: 2-in-1 Content Intelligence & Report Auto-Hide (2026-12-17)
+
+### Post response fields (additive)
+
+Every Post DTO (feed, detail, profile posts, saved, search, Reels, create/update) adds two backward-compatible fields:
+- `category`: `CoreCategory | null`, where `CoreCategory` is one of the 15 canonical categories: `AM_THUC`, `DU_LICH`, `THE_THAO`, `AM_NHAC_VU_DAO`, `HAI_HUOC`, `CONG_NGHE`, `GAME`, `THOI_TRANG_LAM_DEP`, `DOI_SONG_VLOG`, `THU_CUNG`, `PHIM_ANH_ANIME`, `XE_CO`, `NGHE_THUAT_NHIEP_ANH`, `KINH_DOANH_TAI_CHINH`, `TIN_TUC_XA_HOI`.
+- `moderationStatus`: `"APPROVED" | "PENDING" | "REJECTED"` (default `"APPROVED"`).
+
+### Background AI pipeline (`POST /posts`, `POST /posts/media`)
+
+After `POST /posts` or `POST /posts/media` succeeds and persists the post, `ContentIntelligenceService` runs asynchronously (fire-and-forget, never delaying or failing the creation response):
+1. Extracts manual `#hashtag` slugs from caption (`Regex`) and evaluates keyword hints via `text-safety.ts`.
+2. Reads up to 2 post images or video thumbnails from `StorageService` and calls Gemini Flash (`GEMINI_MODEL`, default `gemini-3.5-flash-lite` — upgraded from `gemini-2.5-flash` in Phase 5 with `responseSchema`, retry/fallback, and text-only HTTP 400 recovery) with `responseMimeType: "application/json"` for 2-in-1 moderation (`status`, `nsfwScore`, `violenceScore`, `sensitive`, `reason`) and classification (`primaryCategory`, `autoTags`, `visualSummary`). Only downgrades `moderationStatus` on clear violations and sets `PostMedia.sensitive = true` when flagged.
+3. On missing `GEMINI_API_KEY`, timeout, or API error/429, keeps `APPROVED`, runs local ONNX `ImageModerationService` on unchecked visual assets when available, and still saves manual `#hashtag`s.
+4. Merges manual + auto tags (up to 8 tags/post), upserts `Tag` and `PostTag` without double-counting `Tag.postCount`, and stores a 768-dimensional embedding vector (`GEMINI_EMBEDDING_MODEL`, default `gemini-embedding-001`, `outputDimensionality: 768`) into `PostEmbedding` (skipping cleanly with a warning if embedding fails).
+
+### Visibility, Reels distribution & 3-report auto-hide
+
+- **Post visibility (`visiblePostWhere`):** Non-author viewers never see posts with `moderationStatus = "REJECTED"`; the author continues to see their own posts on their profile.
+- **Reels (`GET /reels/feed`):** Only distributes videos with `moderationStatus = "APPROVED"` (excludes both `PENDING` and `REJECTED`).
+- **Auto-hide on reports (`POST /reports` with `targetType: "POST"`):** When `>= 3` distinct `OPEN` reporters report the same post, `Post.moderationStatus` is automatically updated from `"APPROVED"` to `"PENDING"` so it is immediately removed from Reels distribution until admin review.
+- **Admin resolution (`POST /admin/reports/:id/resolve` for `POST`):**
+  - `DISMISS`: restores `Post.moderationStatus` from `"PENDING"` back to `"APPROVED"`.
+  - `REMOVE_CONTENT`: sets `deletedAt` and `Post.moderationStatus = "REJECTED"`.
+
+## Phase 3: Shared Personalization Signal Tracking (2026-12-18)
+
+### API contract stability
+
+- **No endpoint or payload changes:** 100% of existing REST and Socket.IO endpoint paths, request payloads, and response shapes remain unchanged. Feed/Reels ranking algorithms are unchanged (Phase 4).
+
+### Internal background tracking (`UserProfileTrackerService`)
+
+- Triggered asynchronously (fire-and-forget, never delaying or failing API responses) from `POST /interactions` (`COMPLETE`, `REPLAY`, `SKIP`, `NOT_INTERESTED`, `LIKE`, `SAVE` — only for newly inserted `eventId`s), `POST /posts/:id/like` (only on first reaction creation), `POST /posts/:id/comments`, `POST /comments/:id/replies`, and `POST /posts/:id/{save,repost,hide,not-interested}` (only on newly created rows).
+- Skips missing, soft-deleted, and self-authored posts (`post.authorId === userId`).
+- Updates `UserInterest` (`CATEGORY`, `TAG`, `AUTHOR`) with 14-day half-life time decay (`oldScore * 0.5^(daysElapsed/14) + delta`), clamped to `[-50, 200]`.
+- When `delta >= 3` and `PostEmbedding` exists, initializes `UserVector` with the L2-normalized post embedding or updates it via `0.8 * oldVector + 0.2 * postVector` followed by L2 unit-norm normalization (768 dimensions).
+
+## Phase 4: 4-Stage Recommendation Funnel for Reels & Home Feed (2026-12-18)
+
+### API contract stability
+
+- **No JSON shape changes:** `GET /reels/feed` (`{ data: [...], meta: { requestId } }`) and `GET /posts/feed` (`{ data: [{ type: "POST" | "REPOST", ... }], meta: { page, limit, total, totalPages } }`) keep 100% of their existing response fields and error codes.
+
+### `GET /reels/feed` — 4-stage funnel (`RecommendationService`)
+
+1. **Candidate Generation (max ~200 unique posts):**
+   - Branch A (Semantic `pgvector` HNSW `<=>`): top ~60 approved `reelEligible` posts closest to `UserVector` (falls back safely if `UserVector` is absent or `$queryRaw` fails).
+   - Branch B (Interests & Following): up to ~80 recent posts matching followed authors or positive 14-day decayed `UserInterest` (`CATEGORY`, `TAG`, `AUTHOR`).
+   - Branch C (Fresh / Exploration): up to ~60 newest approved reels.
+2. **Hard Filtering:** Enforces `visiblePostWhere(viewerId, [...blocked, ...muted])`, `reelEligible: true`, `moderationStatus: "APPROVED"`, `hiddenBy: { none: { userId } }`, and `exclude`.
+3. **Multi-Signal Scoring:** Combines semantic cosine similarity (`1 - distance`), 14-day decayed `UserInterest` score (preserving negative penalties for `SKIP`/`HIDE`/`NOT_INTERESTED`), `FOLLOWING` boost, log-normalized engagement, freshness decay, and a 7-day seen penalty (`-100`). `reason.code` is one of `FOLLOWING`, `FOR_YOU`, `EXPLORE`, `TRENDING`, or `FRESH`.
+4. **Diversity Re-ranking:** Caps consecutive items at `<= 2` per author and `<= 3` per category when alternatives exist, and injects up to ~20% `EXPLORE` slots (every 5th position) from unseen non-top-category candidates.
+
+### `GET /posts/feed` — Freshness-first personalization
+
+- Preserves followed/own post & repost visibility (`visiblePostWhere`, excluding `Block`, `Mute`, `HiddenPost`) and `meta` pagination.
+- Page 1 applies freshness-first personalization (combining recency, own-post boost, 14-day decayed `UserInterest`, `PostEmbedding`/`UserVector` cosine similarity, and author/category diversity) so newly created posts stay at the top while older posts on page 1 reflect viewer preferences. Deeper pages (`page > 1`) stay chronological.
+
+## Phase 5: Real-Environment Reconciliation & Hardening (`feat/reels-r2-recsys`, 2026-12-28)
+
+### Reconciled Endpoints (current source of truth on `feat/reels-r2-recsys`)
+
+- **`POST /api/media/upload-url`** (Bearer JWT):
+  - Request: `{ kind: "video" | "thumbnail" | "image", mimeType, sizeBytes }`.
+  - Validation limits:
+    - `video`: `video/mp4`, `video/quicktime`, `<= 30 MB`
+    - `thumbnail`: `image/jpeg`, `image/png`, `image/webp`, `<= 2 MB`
+    - `image` (stories): `image/jpeg`, `image/png`, `image/webp`, `<= 10 MB`
+  - Response: `201 { data: { storageKey, uploadUrl, method: "PUT", headers: { "Content-Type": mimeType } } }`.
+  - `storageKey` is scoped to `posts/<userId>/<uuid>.<ext>`. `uploadUrl` is a 10-minute (`600s`) SigV4 Presigned PUT URL directly into `S3_PRIVATE_BUCKET` (Cloudflare R2 HTTPS with `S3_REGION=auto` and local MinIO compatible; SDK checksum calculation/validation set to `WHEN_REQUIRED`).
+
+- **`POST /api/posts/media`** (Bearer JWT):
+  - Request: `{ content? (<= 500 chars), privacy?, media: [{ type: "VIDEO", storageKey, thumbnailKey?, width?, height?, durationMs (>= 1) }] }` (exactly 1 video per post).
+  - Server verification: keys must start with `posts/<userId>/` and must not contain `..`; `HeadObject` checks that the video exists (`video/*`, `<= 30 MB`) and `durationMs <= 61_000` (60s + 1s tolerance); optional `thumbnailKey` must be `image/*` and `<= 2 MB`. Invalid uploads are deleted from storage and return `400`.
+  - Persistence & response: stores `s3p:` keys (resolved to 1-hour presigned GET URLs), sets `reelEligible = true` for vertical/square videos (`!width || !height || height >= width`), returns `201 { data: Post }` including `category`, `moderationStatus` (default `"APPROVED"`), `myReaction`, `isAuthorMuted`, and `media[].sensitive`.
+  - Background AI (`ContentIntelligenceService.schedulePostAnalysis`, shared with `POST /api/posts`):
+    - Sends caption + up to 2 visual assets (post images or video `thumbnailUrl` fetched from `StorageService`) using camelCase `inlineData` (`{ mimeType, data }`) to `GEMINI_MODEL` (default `gemini-3.5-flash-lite`).
+    - Includes Vietnamese descriptions and classification rules for all 15 `CORE_CATEGORIES` (`DOI_SONG_VLOG` is last resort only; meme/troll/comedy must be `HAI_HUOC`; prioritize image/thumbnail on short captions).
+    - Uses `generationConfig.responseSchema` to lock `classification.primaryCategory` to the 15-code enum.
+    - Retries HTTP `503`/`429` or network/timeout failures up to 2 times with linear backoff (`1500ms`, `3000ms`), then optionally tries `GEMINI_FALLBACK_MODEL` once if configured and different from `GEMINI_MODEL`.
+    - If a request with attached media receives HTTP `400`, retries once with a text-only prompt (keeping local ONNX `ImageModerationService` fallback for `sensitive` when ready).
+    - Normalizes `primaryCategory` (accent/hyphen-insensitive + shortened aliases) and auto-upgrades `null` or `DOI_SONG_VLOG` when an `autoTags` slug maps directly to one of the 14 specific categories; upserts up to 8 merged tags (`Tag`/`PostTag`) and stores 768-dim `PostEmbedding` (`GEMINI_EMBEDDING_MODEL`, default `gemini-embedding-001`).
+
+- **`GET /api/reels/feed?limit=&exclude=`** (Bearer JWT):
+  - Query: `limit` 1–20 (default `5`), `exclude` comma-separated post IDs (max 2000 chars; last 50 IDs applied).
+  - Response: `200 { data: (Post & { reason: { code, text } })[], meta: { requestId } }`.
+  - `reason.code`: `FOLLOWING | FOR_YOU | EXPLORE | TRENDING | FRESH` (extends the initial 2026-10-12 3-code set).
+  - Uses the 4-stage funnel (`RecommendationService`): Stage 1 (Branch A `pgvector` ~60 + Branch B followed/interest ~80 + Branch C fresh/explore ~60, pool <= 200) -> Stage 2 hard filters (`visiblePostWhere`, `muted`, `reelEligible: true`, `moderationStatus: "APPROVED"`, `HiddenPost`, `exclude`) -> Stage 3 multi-signal scoring (cosine + 14-day decayed `UserInterest` with `1.8x` penalty weight on negative scores + `FOLLOWING` + log engagement + freshness - 7-day `SEEN_PENALTY = 100`) -> Stage 4 diversity (`<= 2` consecutive author, `<= 3` consecutive category, every 5th slot `EXPLORE`).
+
+- **`POST /api/interactions`** (Bearer JWT):
+  - Request: `{ events: [...] }` (max 50 events); `eventType`: `VIEW | COMPLETE | REPLAY | SKIP | LIKE | SAVE | NOT_INTERESTED`. Returns `204 No Content`.
+  - Deduplicates `eventId` within the batch and against existing `ContentInteraction` rows; silently skips posts failing `visiblePostWhere`.
+  - Triggers async `UserProfileTrackerService.scheduleTrack` only for newly inserted events (`COMPLETE: +3`, `LIKE: +4`, `REPLAY: +5`, `SAVE: +6`, `SKIP: -2`, `NOT_INTERESTED: -10`).
+  - **0-ms `SKIP` guard:** `SKIP` events with `watchMs === 0 && durationMs === 0` (video unloaded or failed to play on client) are skipped from `UserProfileTrackerService` so they do not apply negative `UserInterest` penalties.
+
+### Non-breaking mobile client behaviors
+
+- `ReelPlayer` loads media asynchronously via `player.replaceAsync(...)` with unmount/stale-load cancellation and reports real `durationMs`, `watchMs`, and `hasStartedPlayback`; `useReelViewTracker` emits `SKIP` only when `durationMs > 0 || watchMs > 0 || hasStartedPlayback`.
+- `StoriesTray` / `storyService` applies a 30-second passive cooldown and in-flight deduplication on `GET /api/stories/feed`, while still forcing immediate refetch on pull-to-refresh, mute, account switch, or story create/view/delete.

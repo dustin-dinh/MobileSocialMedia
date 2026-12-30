@@ -20,13 +20,15 @@ const MAX_QUEUE = 200;
  */
 export function summarizeView(stats: ReelViewStats): ReelEventType[] {
   const types: ReelEventType[] = ['VIEW'];
+  const hasLoadedOrPlayed =
+    stats.durationMs > 0 || stats.watchMs > 0 || Boolean(stats.hasStartedPlayback);
   const watchedAll =
     stats.loops > 0 ||
     (stats.durationMs > 0 && stats.watchMs >= stats.durationMs * COMPLETE_RATIO);
 
   if (watchedAll) {
     types.push('COMPLETE');
-  } else if (stats.watchMs < SKIP_THRESHOLD_MS) {
+  } else if (hasLoadedOrPlayed && stats.watchMs < SKIP_THRESHOLD_MS) {
     types.push('SKIP');
   }
 

@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { CreateCommentDto } from './dto/create-comment.dto';
 import { CommentsQueryDto } from './dto/comments-query.dto';
 import { NotificationsService } from '../notifications/notifications.service';
+import { UserProfileTrackerService } from '../personalization/user-profile-tracker.service';
 import {
     authorSelect,
     blockedUserIds,
@@ -54,6 +55,7 @@ export class CommentsService {
     constructor(
         private readonly prisma: PrismaService,
         private readonly notificationsService: NotificationsService,
+        private readonly userProfileTracker: UserProfileTrackerService,
     ) { }
 
     // Bình luận đi theo quyền xem của bài viết chứa nó.
@@ -108,6 +110,8 @@ export class CommentsService {
             postId,
             comment.id,
         );
+
+        this.userProfileTracker.scheduleTrack(userId, postId, 'COMMENT');
 
         return {
             data: toCommentDto(comment),
@@ -292,6 +296,8 @@ export class CommentsService {
             parent.postId,
             comment.id,
         );
+
+        this.userProfileTracker.scheduleTrack(userId, parent.postId, 'COMMENT');
 
         return {
             data: toCommentDto(comment),

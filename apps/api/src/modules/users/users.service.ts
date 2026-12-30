@@ -270,7 +270,7 @@ export class UsersService {
         // Không trả 401 ở đây: client coi 401 là hết phiên và tự đăng xuất.
         const confirmed = user.passwordHash
             ? Boolean(dto.password) &&
-              (await bcrypt.compare(dto.password ?? '', user.passwordHash))
+            (await bcrypt.compare(dto.password ?? '', user.passwordHash))
             : dto.confirm === user.username;
 
         if (!confirmed) {
