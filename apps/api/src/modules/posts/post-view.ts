@@ -54,10 +54,10 @@ export function visiblePostWhere(
         ...(blockedIds.length ? { authorId: { notIn: blockedIds } } : {}),
         OR: [
             // Bài công khai của tài khoản riêng tư chỉ dành cho người theo dõi.
-            // Ẩn bài bị từ chối kiểm duyệt (REJECTED) với người không phải tác giả.
+            // Bài PENDING/REJECTED chỉ hiển thị cho chính tác giả; người khác chỉ thấy bài APPROVED.
             {
                 privacy: 'PUBLIC',
-                moderationStatus: { not: 'REJECTED' },
+                moderationStatus: 'APPROVED',
                 author: {
                     OR: [
                         { isPrivate: false },
@@ -68,7 +68,7 @@ export function visiblePostWhere(
             { authorId: viewerId },
             {
                 privacy: 'FRIENDS',
-                moderationStatus: { not: 'REJECTED' },
+                moderationStatus: 'APPROVED',
                 author: {
                     followers: { some: { followerId: viewerId } },
                     following: { some: { followingId: viewerId } },
@@ -91,6 +91,7 @@ export function postSelect(viewerId: string) {
         privacy: true,
         category: true,
         moderationStatus: true,
+        moderationReason: true,
         createdAt: true,
         updatedAt: true,
         author: {
@@ -122,7 +123,16 @@ export function postSelect(viewerId: string) {
 
 type PostRow = Prisma.PostGetPayload<{ select: ReturnType<typeof postSelect> }>;
 
-export function toPostDto(post: PostRow) {
+export type PostDtoOptions = {
+    viewerId?: string;
+    isAdmin?: boolean;
+};
+
+export function toPostDto(post: PostRow, options?: PostDtoOptions) {
+    const opts = typeof options === 'object' && options !== null ? options : undefined;
+    const canSeeModerationReason =
+        Boolean(opts?.isAdmin) ||
+        (opts?.viewerId !== undefined && post.author.id === opts.viewerId);
     const { mutedBy, ...author } = post.author;
 
     return {
@@ -131,6 +141,8 @@ export function toPostDto(post: PostRow) {
         privacy: post.privacy,
         category: post.category,
         moderationStatus: post.moderationStatus,
+        // Lý do kiểm duyệt chỉ lộ cho chính tác giả hoặc ADMIN để tránh lộ dữ liệu nội bộ.
+        moderationReason: canSeeModerationReason ? (post.moderationReason ?? null) : null,
         createdAt: post.createdAt,
         updatedAt: post.updatedAt,
         author,
@@ -167,14 +179,18 @@ type RepostRow = Prisma.RepostGetPayload<{
 }>;
 
 // available = viewer còn được xem bài gốc (chưa xóa, đúng quyền riêng tư).
-export function toRepostDto(repost: RepostRow, available: boolean) {
+export function toRepostDto(
+    repost: RepostRow,
+    available: boolean,
+    options?: PostDtoOptions,
+) {
     return {
         type: 'REPOST' as const,
         id: repost.id,
         createdAt: repost.createdAt,
         repostedBy: repost.user,
         originalPost: available
-            ? { available: true, ...toPostDto(repost.post) }
+            ? { available: true, ...toPostDto(repost.post, options) }
             : {
                 id: null,
                 available: false,

@@ -1,11 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { PropsWithChildren } from 'react';
 
+import { showToast } from '../../components/common/toast';
 import { USE_MOCK_API } from '../../config/runtime';
 import { ApiError } from '../../services/apiError';
 import { followApi } from '../../services/followApi';
 import { setUnauthorizedHandler } from '../../services/httpClient';
-import { notificationSocket } from '../notifications/services/notificationSocket';
+import { feedEvents } from '../feed/feedEvents';
+import {
+  notificationSocket,
+  type PostModeratedPayload,
+} from '../notifications/services/notificationSocket';
 import { pushService } from '../notifications/services/pushService';
 import { authService, type AuthUser } from './services/authService';
 import { authTokenStorage } from './services/authTokenStorage';
@@ -104,9 +109,39 @@ export function AuthSessionProvider({ children }: PropsWithChildren) {
 
     followApi.clearCache();
     notificationSocket.connect(sessionAccessToken);
+    const unsubscribeModerated = notificationSocket.on<PostModeratedPayload>(
+      'post:moderated',
+      (payload) => {
+        if (
+          !payload?.postId ||
+          (payload.moderationStatus !== 'APPROVED' &&
+            payload.moderationStatus !== 'PENDING' &&
+            payload.moderationStatus !== 'REJECTED')
+        ) {
+          return;
+        }
+
+        feedEvents.emitPostModerated({
+          moderationReason: payload.moderationReason ?? null,
+          moderationStatus: payload.moderationStatus,
+          postId: payload.postId,
+        });
+
+        if (payload.moderationStatus === 'REJECTED') {
+          const reason = payload.moderationReason?.trim();
+          showToast(
+            reason
+              ? `Bài viết không được phê duyệt: ${reason}`
+              : 'Bài viết của bạn không được phê duyệt hiển thị.',
+            'error',
+          );
+        }
+      },
+    );
     void pushService.register();
 
     return () => {
+      unsubscribeModerated();
       notificationSocket.disconnect();
       followApi.clearCache();
     };

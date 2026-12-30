@@ -2188,3 +2188,178 @@ Summarize Phase 5 real-environment verification (Supabase pgvector, Cloudflare R
 - `apps/mobile/src/features/stories/services/storyService.ts`
 - `docs/api-contract.md`
 - `docs/change.md`
+
+## 2026-12-30 - Batch 1A: Backend TikTok-Style Pre-Moderation (PENDING Hold & Real-Time Alerts)
+
+### Task
+
+Implement Batch 1A on branch `feat/moderation-pools-explore` (Backend only): add `Post.moderationReason`, enable TikTok-style `PENDING` pre-moderation controlled by `POST_PRE_MODERATION_PENDING`, tighten `visiblePostWhere` so `PENDING`/`REJECTED` posts are visible only to their author, add anti-stuck ONNX + text-safety fallback when Gemini fails, add `POST_REJECTED` notification and `post:moderated` socket event, and expand unit tests. No changes to `apps/mobile/`, `.env`, or old Prisma migrations; no commits created.
+
+### Changed
+
+- **Database schema & migration (`apps/api/prisma/`):**
+  - `schema.prisma`: added nullable `moderationReason String?` to `Post`. (`Notification.type` is already `String` and `Notification.actorId` is non-null FK to `User`.)
+  - `migrations/20261230093000_add_post_moderation_reason/migration.sql`: single new additive migration (`ALTER TABLE "Post" ADD COLUMN "moderationReason" TEXT;`). None of the 18 existing migration directories were modified.
+- **Auth session & visibility (`apps/api/src/modules/auth/`, `posts/post-view.ts`, `search/search.service.ts`):**
+  - `session.ts`, `jwt.strategy.ts`, `authenticated-request.type.ts`: returned `role` from `assertSessionValid()` with zero extra DB queries so controllers can pass `isAdmin`.
+  - `post-view.ts`: tightened non-author branches (`PUBLIC`, `FRIENDS`) in `visiblePostWhere()` to require `moderationStatus: 'APPROVED'` (blocking both `PENDING` and `REJECTED` from non-authors everywhere while preserving author visibility); added `moderationReason` to `postSelect()` / `toPostDto()` and `toRepostDto()`, exposing it only to the author or `ADMIN`.
+  - `search.service.ts`: restricted `trendingHashtags()` to `moderationStatus: 'APPROVED'`.
+- **Notifications & module wiring (`notifications/`, `moderation/`, `app.module.ts`):**
+  - `notifications.service.ts`: added `notifyPostRejected(authorId, postId, reason)` (creates `POST_REJECTED` notification with `actorId = authorId`, emits `notification:new` with `reason`, sends Expo push) and `emitPostModerated(authorId, payload)` (emits `post:moderated` to `user:<authorId>`).
+  - `moderation.module.ts`: imported `NotificationsModule`.
+  - `app.module.ts`: moved `ModerationModule` after `SearchModule` and `UsersModule` because `ModerationModule -> NotificationsModule -> AuthModule -> UsersModule` would otherwise register `GET users/:id` before `GET users/search`.
+- **Content Intelligence (`content-intelligence.service.ts`):**
+  - Added `isPreModerationPendingEnabled()` / `getInitialModerationStatus()` (`POST_PRE_MODERATION_PENDING` explicit override, else `true` when `GEMINI_API_KEY` is present and `false` when absent).
+  - Updated `analyzePost()` / `applyAiModerationAndCategory()`: `APPROVED` clears `moderationReason`; `PENDING` keeps `moderationReason`; `REJECTED` stores `moderationReason`, marks all attached `PostMedia.sensitive = true`, sends `POST_REJECTED` notification + push, and emits `post:moderated`.
+  - Added HTTP 400 text-only + ONNX sensitive check escalating `APPROVED` to `PENDING` with reason when ONNX flags media.
+  - Added anti-stuck fallback when Gemini fails (`503`/`429`/timeout/missing key) on a `PENDING` post: clean ONNX + clean text auto-approves to `APPROVED`; sensitive ONNX or `hasScamWarning` keeps `PENDING` with a concise Vietnamese reason and emits `post:moderated`.
+- **Controllers & Services (`posts/`, `users/`, `reels/`, `personalization/`, `admin/`):**
+  - `posts.service.ts`: set initial `moderationStatus` on `create()` and `createWithMedia()` from `contentIntelligence.getInitialModerationStatus()`, and forwarded `{ viewerId, isAdmin }` into all `toPostDto` / `toRepostDto` calls.
+  - `posts.controller.ts`, `users.controller.ts`, `users.service.ts`, `reels.controller.ts`, `reels.service.ts`, `recommendation.service.ts`: forwarded `request.user.role === 'ADMIN'` into DTO serializers; kept Reels strictly filtered to `moderationStatus: 'APPROVED'` even for the author.
+  - `admin.service.ts`: exposed `moderationStatus` and `moderationReason` in `findReports()`; cleared `moderationReason: null` on `DISMISS`; saved `reason` into `moderationReason` on `REMOVE_CONTENT`.
+- **Config, Docs & Tests:**
+  - `apps/api/.env.example`: documented `POST_PRE_MODERATION_PENDING` (placeholders only; `.env` not read).
+  - `docs/api-contract.md`: appended Batch 1A contract documentation (`moderationStatus`, `moderationReason`, `visiblePostWhere`, anti-stuck fallback, `POST_REJECTED`, `post:moderated`).
+  - `apps/api/scripts/content-intelligence.test.cjs`: updated `visiblePostWhere`, `DISMISS`, and HTTP 400 ONNX-sensitive assertions; added 4 Batch 1A tests covering `PENDING` defaults/visibility/`moderationReason` scoping, Gemini `APPROVED`, Gemini `REJECTED` + `POST_REJECTED` notification + all media flagged sensitive, and Gemini 503 anti-stuck ONNX clean/sensitive fallback.
+  - `apps/api/scripts/recommendation.test.cjs`: replaced hard-coded `2026-12-18` dates in Home Feed test with relative `new Date()`, and added assertions verifying the viewer's own `PENDING`/`REJECTED` reels are excluded from `getReelsFeed()`.
+
+### Checks
+
+- `apps/api` `npx.cmd prisma validate`: passed (exit 0).
+- `apps/api` `npx.cmd prisma generate`: passed (exit 0, Prisma Client 7.10.0).
+- `apps/api` `npx.cmd tsc --noEmit`: passed (exit 0).
+- `apps/api` `npm.cmd run build`: passed (exit 0).
+- `node apps/api/scripts/content-intelligence.test.cjs`: passed (`ALL PHASE 2 TESTS PASSED`).
+- `node apps/api/scripts/recommendation.test.cjs`: passed (`ALL PHASE 4 TESTS PASSED`).
+- `node apps/api/scripts/user-profile-tracker.test.cjs`: passed (`ALL PHASE 3 TESTS PASSED`).
+- Online Supabase migration apply (`npx prisma migrate deploy`): **not run** (left for owner to apply manually).
+
+### Platforms run
+
+- Backend API build, Prisma generation, TypeScript check, and Node mock unit tests only. **Android: not run. iPhone: not run.**
+
+### Files
+
+- `apps/api/prisma/schema.prisma`
+- `apps/api/prisma/migrations/20261230093000_add_post_moderation_reason/migration.sql`
+- `apps/api/src/app.module.ts`
+- `apps/api/src/modules/auth/session.ts`
+- `apps/api/src/modules/auth/strategies/jwt.strategy.ts`
+- `apps/api/src/modules/auth/types/authenticated-request.type.ts`
+- `apps/api/src/modules/moderation/moderation.module.ts`
+- `apps/api/src/modules/moderation/content-intelligence.service.ts`
+- `apps/api/src/modules/notifications/notifications.service.ts`
+- `apps/api/src/modules/posts/post-view.ts`
+- `apps/api/src/modules/posts/posts.controller.ts`
+- `apps/api/src/modules/posts/posts.service.ts`
+- `apps/api/src/modules/search/search.service.ts`
+- `apps/api/src/modules/users/users.controller.ts`
+- `apps/api/src/modules/users/users.service.ts`
+- `apps/api/src/modules/reels/reels.controller.ts`
+- `apps/api/src/modules/reels/reels.service.ts`
+- `apps/api/src/modules/personalization/recommendation.service.ts`
+- `apps/api/src/modules/admin/admin.service.ts`
+- `apps/api/.env.example`
+- `apps/api/scripts/content-intelligence.test.cjs`
+- `apps/api/scripts/recommendation.test.cjs`
+- `docs/api-contract.md`
+- `docs/change.md`
+
+## 2026-12-30 - Batch 1B: Mobile UI for TikTok-Style Pre-Moderation (`PENDING` Hold & `POST_REJECTED`)
+
+### Task
+
+Implement Batch 1B on branch `feat/moderation-pools-explore` (Mobile only): add `moderationStatus` / `moderationReason` to `Post` and `POST_REJECTED` to `NotificationType`, render author-only moderation banners on `PostCard` / `PostDetailScreen`, show pending toast on `CreateScreen`, sync realtime `post:moderated` socket events into active feed/detail screens, render `POST_REJECTED` cleanly in `NotificationItem`, and add Jest unit tests. No changes to `apps/api/`, `.env`, or `Alert.alert` (`DEC-021`); no commits created.
+
+### Changed
+
+- **Types & mapper (`apps/mobile/src/features/`):**
+  - `feed/types.ts`: added `PostModerationStatus` (`'APPROVED' | 'PENDING' | 'REJECTED'`) and optional `moderationStatus` / `moderationReason` on `Post`.
+  - `feed/services/postMapper.ts`: mapped `moderationStatus` and `moderationReason` from `ApiPost` in `mapApiPost()`.
+  - `notifications/types.ts`: added `'POST_REJECTED'` to `NotificationType`.
+- **Moderation banner & realtime sync:**
+  - `feed/components/PostCard.tsx`: rendered accent-ladder `PENDING` ("Đang kiểm duyệt nội dung — chỉ mình bạn thấy trong lúc chờ AI xác minh") and `REJECTED` ("Bài viết không được phê duyệt hiển thị" + `moderationReason`) banners only when `isAuthor` and `moderationStatus !== 'APPROVED'`; nothing added for `APPROVED`. Covers both feed cards and `PostDetailScreen`.
+  - `post/screens/CreateScreen.tsx`: showed `showToast('Đã gửi bài viết, hệ thống đang kiểm duyệt...')` when the created post returns `moderationStatus === 'PENDING'`.
+  - `feed/feedEvents.ts`, `feed/hooks/usePostList.ts`, `feed/screens/PostDetailScreen.tsx`: added `postModerated` event and listeners updating `moderationStatus` / `moderationReason` in place.
+  - `notifications/services/notificationSocket.ts`: forwarded `'post:moderated'` socket event (`PostModeratedPayload`).
+  - `auth/authSession.tsx`: subscribed to `'post:moderated'` per session, emitting `feedEvents.emitPostModerated(...)` and showing an error `showToast` when a post transitions to `REJECTED`.
+- **Notifications UI (`apps/mobile/src/features/notifications/`):**
+  - `components/NotificationItem.tsx`: added `POST_REJECTED` label, `ShieldWarning` system icon badge (`clayColors.errorBg` / `clayColors.errorInk`), and defensive `actor` handling so self-authored/no-image moderation notices render cleanly and open `PostDetail` when pressed.
+  - `screens/NotificationsScreen.tsx`: guarded `item.actor?.id` in `isFollowPending`.
+- **Tests:**
+  - `apps/mobile/__tests__/postModeration.test.tsx` (new): covered `PostCard` `PENDING` / `REJECTED` / non-author / `APPROVED` states, `NotificationItem` `POST_REJECTED` rendering & press handler, `mapApiPost`, and `feedEvents.emitPostModerated`.
+
+### Checks
+
+- `apps/mobile` `npx.cmd tsc --noEmit`: passed (exit 0).
+- `apps/mobile` `corepack.cmd pnpm test`: failed due to missing Corepack cache module (`pnpm/12.4.1/bin/pnpm.cjs`).
+- `apps/mobile` `pnpm.cmd test`: passed (17 passed, 3 skipped live suites; 126 passed, 39 skipped, 0 failed).
+
+### Platforms run
+
+- Chỉ mới chạy unit test và typecheck tự động. **Android: chưa chạy. iPhone (iOS): chưa chạy.**
+
+### Files
+
+- `apps/mobile/src/features/feed/types.ts`
+- `apps/mobile/src/features/feed/services/postMapper.ts`
+- `apps/mobile/src/features/feed/feedEvents.ts`
+- `apps/mobile/src/features/feed/hooks/usePostList.ts`
+- `apps/mobile/src/features/feed/components/PostCard.tsx`
+- `apps/mobile/src/features/feed/screens/PostDetailScreen.tsx`
+- `apps/mobile/src/features/post/screens/CreateScreen.tsx`
+- `apps/mobile/src/features/notifications/types.ts`
+- `apps/mobile/src/features/notifications/services/notificationSocket.ts`
+- `apps/mobile/src/features/notifications/components/NotificationItem.tsx`
+- `apps/mobile/src/features/notifications/screens/NotificationsScreen.tsx`
+- `apps/mobile/src/features/auth/authSession.tsx`
+- `apps/mobile/__tests__/postModeration.test.tsx`
+- `docs/change.md`
+
+## 2026-12-30 - Centralized Moderation Policy, Edit Re-Moderation & Mobile Sync
+
+### Task
+
+Implement centralized moderation policy (`moderation-policy.ts`) with 5-group boundary rubric and hard numeric score thresholds (`0.50` / `0.85`), trigger re-moderation on `PATCH /api/posts/:id` when content or media changes (keeping privacy-only edits untouched), clean up stale `PostTag` links on re-analysis, sync Mobile `EditPostModal` immediately with `moderationStatus` / `moderationReason` and toast, update `MODERATION_PLAN.md` & `api-contract.md`, and add backend/mobile unit tests on branch `feat/moderation-pools-explore`. No `.env` reads, no old migration changes, no `Alert.alert`, no commits.
+
+### Changed
+
+- **Backend policy & AI pipeline (`apps/api/src/modules/moderation/`):**
+  - `moderation-policy.ts` (new): defined `MODERATION_THRESHOLDS` (`REVIEW_SCORE_THRESHOLD = 0.50`, `REJECT_SCORE_THRESHOLD = 0.85`), 5 risk groups (`SCAM_FINANCIAL`, `NSFW_18_PLUS`, `VIOLENCE_GORE`, `HARASSMENT_HATE_ILLEGAL`, `CHILD_SAFETY`), `buildModerationPolicyPromptSection()` (explicitly distinguishing transparent job/sale posts vs deposit/OTP scams), and pure `enforceModerationPolicy()` (does not auto-reject purely from `hasScamWarning`).
+  - `content-intelligence.service.ts`: replaced hand-written moderation prompt rules with `buildModerationPolicyPromptSection()`; enforced `enforceModerationPolicy()` on Gemini verdicts; added `options?: { isReanalysis?: boolean }` to `schedulePostAnalysis()` / `analyzePost()` so edited `REJECTED` posts can return to `APPROVED` and edited `APPROVED` posts can be re-evaluated (`POST_REJECTED` notification + `post:moderated` socket event); updated `persistPostTags()` to delete stale `PostTag` links and decrement `Tag.postCount` cleanly; preserved `ON CONFLICT ("postId") DO UPDATE` upsert on `PostEmbedding`.
+- **Backend post edit (`apps/api/src/modules/posts/`):**
+  - `posts.service.ts` & `posts.controller.ts`: in `PATCH /api/posts/:id`, detected `contentChanged` (trimmed) and `mediaChanged` (added/removed images); when changed, reset `moderationStatus = 'PENDING'` and `moderationReason = null` if `POST_PRE_MODERATION_PENDING` is enabled and scheduled `schedulePostAnalysis(postId, { isReanalysis: true })`; when only `privacy` changed, kept `moderationStatus`/`moderationReason` untouched and skipped re-analysis; forwarded `request.user.role === 'ADMIN'` into `findOne()`.
+- **Mobile edit sync (`apps/mobile/src/features/post/components/EditPostModal.tsx`):**
+  - Only included `content` in `PATCH` body when trimmed text actually changed; showed `showToast('Đã lưu chỉnh sửa, hệ thống đang kiểm duyệt lại...')` after closing the modal when the returned post has `moderationStatus === 'PENDING'`; ensured `feedEvents.emitPostUpdated(updated)` carries latest `moderationStatus` and `moderationReason`.
+- **Docs & Tests:**
+  - `docs/moderation/MODERATION_PLAN.md`: added Section 13 summarizing the 5-group boundary table and hard thresholds (`0.50` / `0.85`).
+  - `docs/api-contract.md`: documented centralized policy and `PATCH /api/posts/:id` re-moderation behavior.
+  - `apps/api/scripts/content-intelligence.test.cjs`: updated `testGeminiViolationDowngradesStatusAndFlagsSensitive` (`nsfwScore: 0.65` for `PENDING`, `0.91` for `REJECTED`); expanded mock with `postTag.deleteMany` and `tag.updateMany` decrement; added all 6 required tests (`enforceModerationPolicy`, policy prompt content, `REJECTED -> PENDING -> APPROVED` edit, `APPROVED -> PENDING -> REJECTED` anti-edit-bypass, privacy-only edit skipping AI, and second-run `PostTag` resync + `PostEmbedding` upsert).
+  - `apps/mobile/__tests__/postModeration.test.tsx`: added `EditPostModal` re-moderation sync test verifying `postUpdated` payload, toast text, and `PostCard` switching from red `REJECTED` banner to `PENDING` banner.
+
+### Checks
+
+- `apps/api` `npx.cmd tsc --noEmit`: passed (exit 0).
+- `apps/api` `npm.cmd run build`: passed (exit 0).
+- `node apps/api/scripts/content-intelligence.test.cjs`: passed (`ALL PHASE 2 TESTS PASSED`).
+- `node apps/api/scripts/recommendation.test.cjs`: passed (`ALL PHASE 4 TESTS PASSED`).
+- `node apps/api/scripts/user-profile-tracker.test.cjs`: passed (`ALL PHASE 3 TESTS PASSED`).
+- `apps/mobile` `npx.cmd tsc --noEmit`: passed (exit 0).
+- `apps/mobile` `pnpm.cmd test`: passed (17 passed, 3 skipped live suites; 127 passed, 39 skipped, 0 failed). (`corepack.cmd pnpm` previously failed due to missing local Corepack cache module.)
+
+### Platforms run
+
+- Chỉ chạy build, typecheck và unit test tự động ở Backend & Mobile. **Android: chưa chạy lại trên đợt sửa này. iPhone (iOS): chưa chạy lại trên đợt sửa này.**
+
+### Files
+
+- `apps/api/src/modules/moderation/moderation-policy.ts`
+- `apps/api/src/modules/moderation/content-intelligence.service.ts`
+- `apps/api/src/modules/posts/posts.controller.ts`
+- `apps/api/src/modules/posts/posts.service.ts`
+- `apps/api/scripts/content-intelligence.test.cjs`
+- `apps/mobile/src/features/post/components/EditPostModal.tsx`
+- `apps/mobile/__tests__/postModeration.test.tsx`
+- `docs/moderation/MODERATION_PLAN.md`
+- `docs/api-contract.md`
+- `docs/change.md`

@@ -28,12 +28,14 @@ import { MediaUrlInterceptor } from "./modules/storage/media-url.interceptor";
       envFilePath: ".env",
     }),
     PrismaModule,
-    ModerationModule,
-    PersonalizationModule,
     // SearchModule must register before UsersModule: both serve `users/...`,
     // and `GET users/search` would otherwise be captured by `GET users/:id`.
+    // ModerationModule imports NotificationsModule -> AuthModule -> UsersModule,
+    // so it must register after SearchModule to keep route matching intact.
     SearchModule,
     UsersModule,
+    ModerationModule,
+    PersonalizationModule,
     PostsModule,
     AuthModule,
     LikesModule,

@@ -127,6 +127,8 @@ model Post {
   category         String?
   // Trạng thái kiểm duyệt bài viết: PENDING | APPROVED | REJECTED.
   moderationStatus String               @default("APPROVED")
+  // Lý do giữ PENDING hoặc REJECTED (từ AI hoặc quản trị viên); chỉ lộ cho tác giả hoặc ADMIN.
+  moderationReason String?
   interactions     ContentInteraction[]
   tags             PostTag[]
   embedding        PostEmbedding?

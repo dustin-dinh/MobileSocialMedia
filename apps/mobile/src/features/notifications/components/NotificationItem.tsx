@@ -22,13 +22,14 @@ const ACTION_TEXT: Record<NotificationType, string> = {
   FOLLOW_REQUEST: 'muốn theo dõi bạn.',
   LIKE: 'đã thích bài viết của bạn.',
   MENTION: 'đã nhắc đến bạn.',
+  POST_REJECTED: 'Bài viết của bạn không được phê duyệt hiển thị. Nhấn để xem lý do chi tiết.',
   REPLY: 'đã trả lời bình luận của bạn.',
   REPOST: 'đã đăng lại bài viết của bạn.',
 };
 
 /**
  * The small glyph on the actor's avatar says what happened. A like carries the
- * brand hue (a like is one of its small marks); every other kind is ink.
+ * brand hue (a like is one of its small marks); rejection uses error; others are ink.
  */
 function TypeGlyph({ type }: { type: NotificationType }) {
   const icon =
@@ -36,12 +37,20 @@ function TypeGlyph({ type }: { type: NotificationType }) {
       ? 'Heart'
       : type === 'REPOST'
         ? 'Repeat'
-        : type === 'FOLLOW' || type === 'FOLLOW_REQUEST' || type === 'FOLLOW_ACCEPT'
-          ? 'User'
-          : 'ChatCircle';
+        : type === 'POST_REJECTED'
+          ? 'ShieldWarning'
+          : type === 'FOLLOW' || type === 'FOLLOW_REQUEST' || type === 'FOLLOW_ACCEPT'
+            ? 'User'
+            : 'ChatCircle';
+  const backgroundColor =
+    type === 'LIKE'
+      ? clayColors.liked
+      : type === 'POST_REJECTED'
+        ? clayColors.error
+        : clayColors.text;
 
   return (
-    <View style={[styles.glyph, { backgroundColor: type === 'LIKE' ? clayColors.liked : clayColors.text }]}>
+    <View style={[styles.glyph, { backgroundColor }]}>
       {/* Filled shapes read at 10px; a filled speech bubble or arrows do not, so those stay outlined. */}
       <ClayIcon
         color={clayColors.onPrimary}
@@ -71,29 +80,52 @@ export const NotificationItem = memo(function NotificationItem({
   onPressItem,
   onToggleFollowBack,
 }: NotificationItemProps) {
-  const actorName = notification.actor.displayName?.trim() || notification.actor.username;
+  const isPostRejected = notification.type === 'POST_REJECTED';
+  const actorName =
+    notification.actor?.displayName?.trim() || notification.actor?.username || 'Hệ thống';
   const isUnread = !notification.isRead;
   const hasCommentText = notification.type === 'COMMENT' && Boolean(notification.commentText);
 
   return (
     <Pressable
-      accessibilityLabel={`Thông báo từ ${actorName}`}
+      accessibilityLabel={
+        isPostRejected
+          ? 'Thông báo kiểm duyệt: Bài viết không được phê duyệt hiển thị'
+          : `Thông báo từ ${actorName}`
+      }
       accessibilityRole="button"
       onPress={() => onPressItem(notification)}
       style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}
     >
       <View style={styles.avatar}>
-        <UserAvatar avatarUrl={notification.actor.avatarUrl} name={actorName} size={AVATAR_SIZE} />
+        {isPostRejected ? (
+          <View style={styles.systemAvatar}>
+            <ClayIcon color={clayColors.errorInk} name="ShieldWarning" size={20} weight="bold" />
+          </View>
+        ) : (
+          <UserAvatar avatarUrl={notification.actor.avatarUrl} name={actorName} size={AVATAR_SIZE} />
+        )}
         <TypeGlyph type={notification.type} />
       </View>
 
       {/* The rule starts at the text column, so the avatars keep one clean edge. */}
       <View style={styles.body}>
         <View style={styles.content}>
-          <ClayText numberOfLines={3} style={[styles.description, isUnread && styles.descriptionUnread]}>
-            <ClayText style={[styles.actorName, isUnread && styles.actorNameUnread]}>{actorName}</ClayText>{' '}
-            {hasCommentText ? 'đã bình luận:' : ACTION_TEXT[notification.type]}
-          </ClayText>
+          {isPostRejected ? (
+            <ClayText numberOfLines={3} style={[styles.description, isUnread && styles.descriptionUnread]}>
+              <ClayText
+                style={[styles.actorName, isUnread && styles.actorNameUnread, styles.rejectedTitle]}
+              >
+                Kiểm duyệt nội dung
+              </ClayText>{' '}
+              · {ACTION_TEXT.POST_REJECTED}
+            </ClayText>
+          ) : (
+            <ClayText numberOfLines={3} style={[styles.description, isUnread && styles.descriptionUnread]}>
+              <ClayText style={[styles.actorName, isUnread && styles.actorNameUnread]}>{actorName}</ClayText>{' '}
+              {hasCommentText ? 'đã bình luận:' : ACTION_TEXT[notification.type]}
+            </ClayText>
+          )}
           {hasCommentText ? (
             <ClayText numberOfLines={2} style={styles.quote} variant="caption">
               “{notification.commentText}”
@@ -200,6 +232,9 @@ const styles = StyleSheet.create({
     fontFamily: fontFamilies.regular,
     marginTop: 2,
   },
+  rejectedTitle: {
+    color: clayColors.errorInk,
+  },
   row: {
     alignItems: 'flex-start',
     backgroundColor: clayColors.surface,
@@ -209,6 +244,14 @@ const styles = StyleSheet.create({
   },
   rowPressed: {
     backgroundColor: clayColors.surfaceWell,
+  },
+  systemAvatar: {
+    alignItems: 'center',
+    backgroundColor: clayColors.errorBg,
+    borderRadius: AVATAR_SIZE / 2,
+    height: AVATAR_SIZE,
+    justifyContent: 'center',
+    width: AVATAR_SIZE,
   },
   thumbnail: {
     backgroundColor: clayColors.surfaceWell,

@@ -95,11 +95,15 @@ export class PostsService {
                 uploadedFiles.push(await this.uploadImage(userId, file));
             }
 
+            const initialModerationStatus =
+                this.contentIntelligence?.getInitialModerationStatus?.() ?? 'APPROVED';
+
             const post = await this.prisma.post.create({
                 data: {
                     authorId: userId,
                     content: content || null,
                     privacy: dto.privacy ?? 'PUBLIC',
+                    moderationStatus: initialModerationStatus,
 
                     media: {
                         create: uploadedFiles.map((file, order) => ({
@@ -124,7 +128,7 @@ export class PostsService {
             this.contentIntelligence.schedulePostAnalysis(post.id);
 
             return {
-                data: toPostDto(post),
+                data: toPostDto(post, { viewerId: userId }),
             };
         } catch (error) {
             await this.storageService.removeByUrls(
@@ -188,11 +192,15 @@ export class PostsService {
         const isVertical =
             !item.width || !item.height || item.height >= item.width;
 
+        const initialModerationStatus =
+            this.contentIntelligence?.getInitialModerationStatus?.() ?? 'APPROVED';
+
         const post = await this.prisma.post.create({
             data: {
                 authorId: userId,
                 content: content || null,
                 privacy: dto.privacy ?? 'PUBLIC',
+                moderationStatus: initialModerationStatus,
                 reelEligible: isVertical,
                 media: {
                     create: [
@@ -226,10 +234,10 @@ export class PostsService {
 
         this.contentIntelligence.schedulePostAnalysis(post.id);
 
-        return { data: toPostDto(post) };
+        return { data: toPostDto(post, { viewerId: userId }) };
     }
 
-    async findOne(postId: string, userId: string) {
+    async findOne(postId: string, userId: string, isAdmin = false) {
         const post = await this.prisma.post.findFirst({
             where: {
                 id: postId,
@@ -253,7 +261,7 @@ export class PostsService {
             );
         }
 
-        return toPostDto(post);
+        return toPostDto(post, { viewerId: userId, isAdmin });
     }
 
     private validateImages(
@@ -287,7 +295,7 @@ export class PostsService {
     }
 
 
-    async getFeed(userId: string, query: FeedQueryDto) {
+    async getFeed(userId: string, query: FeedQueryDto, isAdmin = false) {
         const page = query.page;
         const limit = query.limit;
         const skip = (page - 1) * limit;
@@ -377,13 +385,18 @@ export class PostsService {
             visibleOriginals.map((post) => post.id),
         );
 
+        const dtoOptions = { viewerId: userId, isAdmin };
         const allItems = [
             ...posts.map((post) => ({
                 type: 'POST' as const,
-                ...toPostDto(post),
+                ...toPostDto(post, dtoOptions),
             })),
             ...reposts.map((repost) =>
-                toRepostDto(repost, visibleOriginalIds.has(repost.postId)),
+                toRepostDto(
+                    repost,
+                    visibleOriginalIds.has(repost.postId),
+                    dtoOptions,
+                ),
             ),
         ].sort(
             // Ghép hai loại item và dùng ID làm tiêu chí phụ khi trùng thời gian.
@@ -507,6 +520,7 @@ export class PostsService {
         userId: string,
         dto: UpdatePostDto,
         files: Express.Multer.File[],
+        isAdmin = false,
     ) {
         this.validateImages(files);
 
@@ -597,6 +611,13 @@ export class PostsService {
         const removedMedia = existingPost.media.filter(
             (media) => !keepMediaIds.includes(media.id),
         );
+        const existingNormalizedContent = existingPost.content?.trim() || null;
+        const contentChanged = content !== existingNormalizedContent;
+        const mediaChanged = uploadedFiles.length > 0 || removedMedia.length > 0;
+        const needsReModeration = contentChanged || mediaChanged;
+        const shouldHoldPending =
+            needsReModeration &&
+            Boolean(this.contentIntelligence?.isPreModerationPendingEnabled?.());
 
         try {
             await this.prisma.$transaction(async (tx) => {
@@ -612,6 +633,9 @@ export class PostsService {
                         content,
                         ...(dto.privacy !== undefined
                             ? { privacy: dto.privacy }
+                            : {}),
+                        ...(shouldHoldPending
+                            ? { moderationStatus: 'PENDING', moderationReason: null }
                             : {}),
                     },
                 });
@@ -660,8 +684,14 @@ export class PostsService {
             removedMedia.map((media) => media.url),
         );
 
+        if (needsReModeration) {
+            this.contentIntelligence?.schedulePostAnalysis?.(postId, {
+                isReanalysis: true,
+            });
+        }
+
         return {
-            data: await this.findOne(postId, userId),
+            data: await this.findOne(postId, userId, isAdmin),
         };
     }
 
@@ -815,7 +845,7 @@ export class PostsService {
         return { data: { isHidden: hidden } };
     }
 
-    async findSaved(userId: string, query: FeedQueryDto) {
+    async findSaved(userId: string, query: FeedQueryDto, isAdmin = false) {
         const { page, limit } = query;
         const where = {
             userId,
@@ -836,15 +866,16 @@ export class PostsService {
             this.prisma.save.count({ where }),
         ]);
 
+        const dtoOptions = { viewerId: userId, isAdmin };
         return {
-            data: saves.map((save) => toPostDto(save.post)),
+            data: saves.map((save) => toPostDto(save.post, dtoOptions)),
             meta: pageMeta(page, limit, total),
         };
     }
 
     // Tìm theo nội dung; hashtag cũng đi qua đây (q = "#tag").
     // shortcut: ILIKE quét toàn bảng, thêm chỉ mục pg_trgm khi số bài vượt vài chục nghìn.
-    async search(userId: string, q: string, query: FeedQueryDto) {
+    async search(userId: string, q: string, query: FeedQueryDto, isAdmin = false) {
         const { page, limit } = query;
         const where = {
             ...visiblePostWhere(
@@ -865,8 +896,9 @@ export class PostsService {
             this.prisma.post.count({ where }),
         ]);
 
+        const dtoOptions = { viewerId: userId, isAdmin };
         return {
-            data: posts.map(toPostDto),
+            data: posts.map((post) => toPostDto(post, dtoOptions)),
             meta: pageMeta(page, limit, total),
         };
     }

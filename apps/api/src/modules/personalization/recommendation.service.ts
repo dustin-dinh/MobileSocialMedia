@@ -360,6 +360,7 @@ export class RecommendationService {
         limit: number,
         exclude: string[],
         now: Date = new Date(),
+        isAdmin = false,
     ) {
         const [blocked, muted] = await Promise.all([
             blockedUserIds(this.prisma, userId),
@@ -530,7 +531,7 @@ export class RecommendationService {
 
         return {
             data: diversified.map(({ post, reason }) => ({
-                ...toPostDto(post),
+                ...toPostDto(post, { viewerId: userId, isAdmin }),
                 reason,
             })),
             meta: { requestId: uuidv4() },

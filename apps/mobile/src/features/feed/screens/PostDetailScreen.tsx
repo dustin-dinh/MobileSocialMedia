@@ -83,6 +83,13 @@ export function PostDetailScreen({ navigation, route }: PostDetailScreenProps) {
           navigation.goBack();
         }
       }),
+      feedEvents.on('postModerated', ({ moderationReason, moderationStatus, postId: moderatedId }) => {
+        if (moderatedId === postId) {
+          setPost((current) =>
+            current ? { ...current, moderationReason, moderationStatus } : current,
+          );
+        }
+      }),
     ];
 
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe());

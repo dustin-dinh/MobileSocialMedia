@@ -156,6 +156,7 @@ export class UsersController {
             request.user.userId,
             query.page,
             query.limit,
+            request.user.role === 'ADMIN',
         );
     }
 
@@ -170,6 +171,7 @@ export class UsersController {
             request.user.userId,
             query.page,
             query.limit,
+            request.user.role === 'ADMIN',
         );
     }
 

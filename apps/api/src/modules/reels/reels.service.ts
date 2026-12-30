@@ -95,8 +95,19 @@ export class ReelsService {
     }
 
     // Phễu 4 tầng: truy xuất ngữ nghĩa pgvector + sở thích/theo dõi + khám phá -> lọc cứng -> chấm điểm đa tín hiệu -> đa dạng hóa.
-    async getFeed(userId: string, limit: number, exclude: string[]) {
-        return this.recommender.getReelsFeed(userId, limit, exclude);
+    async getFeed(
+        userId: string,
+        limit: number,
+        exclude: string[],
+        isAdmin = false,
+    ) {
+        return this.recommender.getReelsFeed(
+            userId,
+            limit,
+            exclude,
+            undefined,
+            isAdmin,
+        );
     }
 
     async recordInteractions(userId: string, events: InteractionEventDto[]) {

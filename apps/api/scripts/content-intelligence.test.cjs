@@ -9,13 +9,21 @@ const {
     normalizeCoreCategory,
 } = require('../dist/src/modules/moderation/core-categories');
 const {
+    buildModerationPolicyPromptSection,
+    enforceModerationPolicy,
+} = require('../dist/src/modules/moderation/moderation-policy');
+const {
     ContentIntelligenceService,
     extractManualHashtags,
     normalizeTagSlug,
 } = require('../dist/src/modules/moderation/content-intelligence.service');
 const { ReportsService } = require('../dist/src/modules/reports/reports.service');
 const { AdminService } = require('../dist/src/modules/admin/admin.service');
-const { visiblePostWhere } = require('../dist/src/modules/posts/post-view');
+const {
+    visiblePostWhere,
+    toPostDto,
+} = require('../dist/src/modules/posts/post-view');
+const { PostsService } = require('../dist/src/modules/posts/posts.service');
 const { ReelsService } = require('../dist/src/modules/reels/reels.service');
 
 function createMockConfig(values = {}) {
@@ -69,12 +77,22 @@ function createPrismaMock(postFixture) {
             },
             async updateMany({ where, data }) {
                 const ids = where.id.in;
+                const minPostCount = where.postCount?.gt;
                 let count = 0;
                 for (const tag of tagStore.values()) {
-                    if (ids.includes(tag.id)) {
-                        tag.postCount += data.postCount.increment;
-                        count += 1;
+                    if (!ids.includes(tag.id)) {
+                        continue;
                     }
+                    if (minPostCount !== undefined && !(tag.postCount > minPostCount)) {
+                        continue;
+                    }
+                    if (data.postCount.increment !== undefined) {
+                        tag.postCount += data.postCount.increment;
+                    }
+                    if (data.postCount.decrement !== undefined) {
+                        tag.postCount -= data.postCount.decrement;
+                    }
+                    count += 1;
                 }
                 return { count };
             },
@@ -82,12 +100,30 @@ function createPrismaMock(postFixture) {
         postTag: {
             async findMany({ where }) {
                 const res = [];
-                for (const tagId of where.tagId.in) {
-                    if (postTagPairs.has(`${where.postId}:${tagId}`)) {
-                        res.push({ tagId });
+                if (where.tagId?.in) {
+                    for (const tagId of where.tagId.in) {
+                        if (postTagPairs.has(`${where.postId}:${tagId}`)) {
+                            res.push({ tagId });
+                        }
+                    }
+                } else {
+                    const prefix = `${where.postId}:`;
+                    for (const pair of postTagPairs) {
+                        if (pair.startsWith(prefix)) {
+                            res.push({ tagId: pair.slice(prefix.length) });
+                        }
                     }
                 }
                 return res;
+            },
+            async deleteMany({ where }) {
+                let count = 0;
+                for (const tagId of where.tagId.in) {
+                    if (postTagPairs.delete(`${where.postId}:${tagId}`)) {
+                        count += 1;
+                    }
+                }
+                return { count };
             },
             async createMany({ data }) {
                 let count = 0;
@@ -328,7 +364,7 @@ async function testGeminiViolationDowngradesStatusAndFlagsSensitive() {
                                                 text: JSON.stringify({
                                                     moderation: {
                                                         status: targetStatus,
-                                                        nsfwScore: 0.91,
+                                                        nsfwScore: targetStatus === 'PENDING' ? 0.65 : 0.91,
                                                         violenceScore: 0.1,
                                                         sensitive: true,
                                                         reason: 'Detected sensitive content',
@@ -596,7 +632,11 @@ async function testHttp400WithImageRetriesTextOnlyAndRunsOnnxFallback() {
 
         assert.equal(flashRequests.length, 2);
         assert.equal(mock.postUpdates.length, 1);
-        assert.deepEqual(mock.postUpdates[0].data, { category: 'AM_THUC' });
+        assert.deepEqual(mock.postUpdates[0].data, {
+            category: 'AM_THUC',
+            moderationStatus: 'PENDING',
+            moderationReason: 'Hình ảnh có dấu hiệu nhạy cảm, chờ quản trị viên duyệt.',
+        });
         assert.equal(onnxCalls, 1);
         assert.equal(mock.mediaUpdates.length, 1);
         assert.deepEqual(mock.mediaUpdates[0], {
@@ -973,21 +1013,22 @@ async function testReportThresholdAdminVisibilityAndReels() {
     await adminService.resolveReport('admin_1', 'rep_1', 'DISMISS', 'False alarm');
     assert.deepEqual(adminPostUpdates[0], {
         where: { id: 'p1', deletedAt: null, moderationStatus: 'PENDING' },
-        data: { moderationStatus: 'APPROVED' },
+        data: { moderationStatus: 'APPROVED', moderationReason: null },
     });
 
     await adminService.resolveReport('admin_1', 'rep_1', 'REMOVE_CONTENT', 'Policy violation');
     assert.equal(adminPostUpdates[1].where.id, 'p1');
     assert.equal(adminPostUpdates[1].data.moderationStatus, 'REJECTED');
+    assert.equal(adminPostUpdates[1].data.moderationReason, 'Policy violation');
     assert.ok(adminPostUpdates[1].data.deletedAt instanceof Date);
 
-    // 3. visiblePostWhere: non-author branches filter moderationStatus !== REJECTED, author branch intact
+    // 3. visiblePostWhere: non-author branches require moderationStatus === APPROVED; author branch intact
     const where = visiblePostWhere('viewer_1', ['blocked_1']);
     assert.equal(where.OR[0].privacy, 'PUBLIC');
-    assert.deepEqual(where.OR[0].moderationStatus, { not: 'REJECTED' });
+    assert.equal(where.OR[0].moderationStatus, 'APPROVED');
     assert.deepEqual(where.OR[1], { authorId: 'viewer_1' });
     assert.equal(where.OR[2].privacy, 'FRIENDS');
-    assert.deepEqual(where.OR[2].moderationStatus, { not: 'REJECTED' });
+    assert.equal(where.OR[2].moderationStatus, 'APPROVED');
 
     // 4. ReelsService.getFeed: enforces moderationStatus: 'APPROVED'
     let capturedReelWhere = null;
@@ -1009,6 +1050,800 @@ async function testReportThresholdAdminVisibilityAndReels() {
     assert.equal(capturedReelWhere.moderationStatus, 'APPROVED');
 }
 
+async function testBatch1APreModerationPendingAndReasonVisibility() {
+    const dummyPrisma = {};
+    const dummyStorage = {};
+    const dummyOnnx = { status: () => 'unavailable', async classify() { return { sensitive: false }; } };
+
+    // 1. Env config defaults & explicit overrides
+    const withKey = new ContentIntelligenceService(
+        dummyPrisma,
+        createMockConfig({ GEMINI_API_KEY: 'key-123' }),
+        dummyStorage,
+        dummyOnnx,
+    );
+    assert.equal(withKey.isPreModerationPendingEnabled(), true);
+    assert.equal(withKey.getInitialModerationStatus(), 'PENDING');
+
+    const withoutKey = new ContentIntelligenceService(
+        dummyPrisma,
+        createMockConfig({}),
+        dummyStorage,
+        dummyOnnx,
+    );
+    assert.equal(withoutKey.isPreModerationPendingEnabled(), false);
+    assert.equal(withoutKey.getInitialModerationStatus(), 'APPROVED');
+
+    const forcedOff = new ContentIntelligenceService(
+        dummyPrisma,
+        createMockConfig({ GEMINI_API_KEY: 'key-123', POST_PRE_MODERATION_PENDING: 'false' }),
+        dummyStorage,
+        dummyOnnx,
+    );
+    assert.equal(forcedOff.getInitialModerationStatus(), 'APPROVED');
+
+    const forcedOn = new ContentIntelligenceService(
+        dummyPrisma,
+        createMockConfig({ POST_PRE_MODERATION_PENDING: 'true' }),
+        dummyStorage,
+        dummyOnnx,
+    );
+    assert.equal(forcedOn.getInitialModerationStatus(), 'PENDING');
+
+    // 2. PostsService.create & createWithMedia store PENDING when pre-moderation is enabled
+    const createdPosts = [];
+    const scheduledIds = [];
+    const postsPrisma = {
+        post: {
+            async create({ data }) {
+                createdPosts.push(data);
+                return {
+                    id: `post_created_${createdPosts.length}`,
+                    content: data.content,
+                    privacy: data.privacy,
+                    category: null,
+                    moderationStatus: data.moderationStatus,
+                    moderationReason: null,
+                    createdAt: new Date(),
+                    updatedAt: new Date(),
+                    author: {
+                        id: data.authorId,
+                        username: 'author_1',
+                        displayName: 'Author One',
+                        avatarUrl: null,
+                        mutedBy: [],
+                    },
+                    media: [],
+                    _count: { likes: 0, comments: 0, reposts: 0 },
+                    likes: [],
+                    saves: [],
+                    reposts: [],
+                };
+            },
+        },
+    };
+    const postsService = new PostsService(
+        postsPrisma,
+        {
+            async head() {
+                return { contentType: 'video/mp4', size: 1024 };
+            },
+            async removeByUrls() { },
+        },
+        { async notifyMentions() { } },
+        { async classify() { return { sensitive: false }; } },
+        {
+            getInitialModerationStatus: () => 'PENDING',
+            schedulePostAnalysis: (id) => { scheduledIds.push(id); },
+        },
+        {},
+    );
+
+    const textRes = await postsService.create('author_1', { content: 'Xin chào', privacy: 'PUBLIC' }, []);
+    assert.equal(createdPosts[0].moderationStatus, 'PENDING');
+    assert.equal(textRes.data.moderationStatus, 'PENDING');
+
+    const videoRes = await postsService.createWithMedia('author_1', {
+        content: 'Reel mới',
+        privacy: 'PUBLIC',
+        media: [{ type: 'VIDEO', storageKey: 'posts/author_1/clip.mp4', durationMs: 5000, width: 720, height: 1280 }],
+    });
+    assert.equal(createdPosts[1].moderationStatus, 'PENDING');
+    assert.equal(videoRes.data.moderationStatus, 'PENDING');
+    assert.deepEqual(scheduledIds, ['post_created_1', 'post_created_2']);
+
+    // 3. toPostDto exposes moderationReason ONLY to author or ADMIN
+    const sampleRow = {
+        id: 'p_reason',
+        content: 'Test',
+        privacy: 'PUBLIC',
+        category: null,
+        moderationStatus: 'REJECTED',
+        moderationReason: 'Vi phạm tiêu chuẩn nội dung',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        author: { id: 'author_1', username: 'author_1', displayName: 'Author', avatarUrl: null, mutedBy: [] },
+        media: [],
+        _count: { likes: 0, comments: 0, reposts: 0 },
+        likes: [],
+        saves: [],
+        reposts: [],
+    };
+    assert.equal(toPostDto(sampleRow, { viewerId: 'other_user' }).moderationReason, null);
+    assert.equal(toPostDto(sampleRow, { viewerId: 'author_1' }).moderationReason, 'Vi phạm tiêu chuẩn nội dung');
+    assert.equal(toPostDto(sampleRow, { viewerId: 'admin_1', isAdmin: true }).moderationReason, 'Vi phạm tiêu chuẩn nội dung');
+}
+
+async function testBatch1AGeminiApprovedFromPending() {
+    const postFixture = {
+        id: 'post_pending_ok',
+        authorId: 'author_1',
+        content: 'Món ngon cuối tuần #amthuc',
+        deletedAt: null,
+        moderationStatus: 'PENDING',
+        moderationReason: 'Old note',
+        category: null,
+        media: [],
+    };
+    const mock = createPrismaMock(postFixture);
+    const moderatedEvents = [];
+    const notificationsMock = {
+        async notifyPostRejected() {
+            throw new Error('notifyPostRejected must not be called for APPROVED');
+        },
+        async emitPostModerated(authorId, payload) {
+            moderatedEvents.push({ authorId, payload });
+        },
+    };
+
+    const originalFetch = global.fetch;
+    global.fetch = async (url) => {
+        if (url.includes(':generateContent')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() {
+                    return {
+                        candidates: [{
+                            content: {
+                                parts: [{
+                                    text: JSON.stringify({
+                                        moderation: { status: 'APPROVED', nsfwScore: 0.01, violenceScore: 0, sensitive: false, reason: null },
+                                        classification: { primaryCategory: 'AM_THUC', autoTags: ['mon-ngon'], visualSummary: 'Đồ ăn.' },
+                                    }),
+                                }],
+                            },
+                        }],
+                    };
+                },
+            };
+        }
+        return { ok: true, status: 200, async json() { return { embedding: { values: new Array(768).fill(0.01) } }; } };
+    };
+
+    try {
+        const service = new ContentIntelligenceService(
+            mock.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key' }),
+            { async getObjectBuffer() { return null; } },
+            { status: () => 'unavailable', async classify() { return { sensitive: false }; } },
+            notificationsMock,
+        );
+        await service.analyzePost('post_pending_ok');
+
+        assert.deepEqual(mock.postUpdates[0].data, {
+            category: 'AM_THUC',
+            moderationStatus: 'APPROVED',
+            moderationReason: null,
+        });
+        assert.deepEqual(moderatedEvents, [{
+            authorId: 'author_1',
+            payload: { postId: 'post_pending_ok', moderationStatus: 'APPROVED', moderationReason: null },
+        }]);
+    } finally {
+        global.fetch = originalFetch;
+    }
+}
+
+async function testBatch1AGeminiRejectedNotifiesAuthor() {
+    const postFixture = {
+        id: 'post_pending_rej',
+        authorId: 'author_9',
+        content: 'Nội dung vi phạm',
+        deletedAt: null,
+        moderationStatus: 'PENDING',
+        moderationReason: null,
+        category: null,
+        media: [
+            { id: 'm_1', type: 'image', url: 's3p:posts/author_9/1.jpg', thumbnailUrl: null, sensitive: false },
+            { id: 'm_2', type: 'image', url: 's3p:posts/author_9/2.jpg', thumbnailUrl: null, sensitive: false },
+            { id: 'm_3', type: 'image', url: 's3p:posts/author_9/3.jpg', thumbnailUrl: null, sensitive: false },
+        ],
+    };
+    const mock = createPrismaMock(postFixture);
+    const rejectedCalls = [];
+    const moderatedEvents = [];
+    const notificationsMock = {
+        async notifyPostRejected(authorId, postId, reason) {
+            rejectedCalls.push({ authorId, postId, reason });
+        },
+        async emitPostModerated(authorId, payload) {
+            moderatedEvents.push({ authorId, payload });
+        },
+    };
+
+    const originalFetch = global.fetch;
+    global.fetch = async (url) => {
+        if (url.includes(':generateContent')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() {
+                    return {
+                        candidates: [{
+                            content: {
+                                parts: [{
+                                    text: JSON.stringify({
+                                        moderation: {
+                                            status: 'REJECTED',
+                                            nsfwScore: 0.96,
+                                            violenceScore: 0.1,
+                                            sensitive: true,
+                                            reason: 'Chứa hình ảnh khiêu dâm vi phạm nghiêm trọng',
+                                        },
+                                        classification: { primaryCategory: 'DOI_SONG_VLOG', autoTags: [], visualSummary: 'Vi phạm.' },
+                                    }),
+                                }],
+                            },
+                        }],
+                    };
+                },
+            };
+        }
+        return { ok: true, status: 200, async json() { return { embedding: { values: new Array(768).fill(0.01) } }; } };
+    };
+
+    try {
+        const service = new ContentIntelligenceService(
+            mock.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key' }),
+            { async getObjectBuffer() { return { buffer: Buffer.from('img'), contentType: 'image/jpeg' }; } },
+            { status: () => 'unavailable', async classify() { return { sensitive: false }; } },
+            notificationsMock,
+        );
+        await service.analyzePost('post_pending_rej');
+
+        assert.deepEqual(mock.postUpdates[0].data, {
+            category: 'DOI_SONG_VLOG',
+            moderationStatus: 'REJECTED',
+            moderationReason: 'Chứa hình ảnh khiêu dâm vi phạm nghiêm trọng',
+        });
+        // ALL attached media (including the 3rd beyond MAX_VISUAL_ASSETS) must be marked sensitive.
+        assert.deepEqual(mock.mediaUpdates[0], {
+            where: { id: { in: ['m_1', 'm_2', 'm_3'] } },
+            data: { sensitive: true },
+        });
+        assert.deepEqual(rejectedCalls, [{
+            authorId: 'author_9',
+            postId: 'post_pending_rej',
+            reason: 'Chứa hình ảnh khiêu dâm vi phạm nghiêm trọng',
+        }]);
+        assert.deepEqual(moderatedEvents, [{
+            authorId: 'author_9',
+            payload: {
+                postId: 'post_pending_rej',
+                moderationStatus: 'REJECTED',
+                moderationReason: 'Chứa hình ảnh khiêu dâm vi phạm nghiêm trọng',
+            },
+        }]);
+    } finally {
+        global.fetch = originalFetch;
+    }
+}
+
+async function testBatch1AGemini503FallbackAntiStuck() {
+    const originalFetch = global.fetch;
+    global.fetch = async (url) => {
+        if (url.includes(':generateContent')) {
+            return { ok: false, status: 503, async text() { return 'Unavailable'; } };
+        }
+        return { ok: false, status: 503, async text() { return 'Unavailable'; } };
+    };
+
+    try {
+        // Case A: Gemini 503 across primary + fallback, ONNX clean & text clean -> auto APPROVED
+        const cleanPost = {
+            id: 'post_503_clean',
+            authorId: 'author_1',
+            content: 'Chào buổi sáng cả nhà',
+            deletedAt: null,
+            moderationStatus: 'PENDING',
+            moderationReason: null,
+            category: null,
+            media: [{ id: 'mc_1', type: 'image', url: 's3p:posts/author_1/ok.jpg', thumbnailUrl: null, sensitive: false }],
+        };
+        const mockClean = createPrismaMock(cleanPost);
+        const eventsClean = [];
+        const serviceClean = new ContentIntelligenceService(
+            mockClean.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key', GEMINI_FALLBACK_MODEL: 'gemini-2.5-flash-lite' }),
+            { async getObjectBuffer() { return { buffer: Buffer.from('ok'), contentType: 'image/jpeg' }; } },
+            { status: () => 'ready', async classify() { return { sensitive: false }; } },
+            {
+                async notifyPostRejected() { },
+                async emitPostModerated(authorId, payload) { eventsClean.push({ authorId, payload }); },
+            },
+        );
+        serviceClean.delay = async () => { };
+        await serviceClean.analyzePost('post_503_clean');
+
+        assert.deepEqual(mockClean.postUpdates[0].data, {
+            moderationStatus: 'APPROVED',
+            moderationReason: null,
+        });
+        assert.deepEqual(eventsClean, [{
+            authorId: 'author_1',
+            payload: { postId: 'post_503_clean', moderationStatus: 'APPROVED', moderationReason: null },
+        }]);
+
+        // Case B: Gemini 503 across primary + fallback, ONNX sensitive -> stays PENDING with reason
+        const riskyPost = {
+            id: 'post_503_risky',
+            authorId: 'author_2',
+            content: 'Ảnh kiểm tra',
+            deletedAt: null,
+            moderationStatus: 'PENDING',
+            moderationReason: null,
+            category: null,
+            media: [{ id: 'mr_1', type: 'image', url: 's3p:posts/author_2/risky.jpg', thumbnailUrl: null, sensitive: false }],
+        };
+        const mockRisky = createPrismaMock(riskyPost);
+        const eventsRisky = [];
+        const serviceRisky = new ContentIntelligenceService(
+            mockRisky.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key', GEMINI_FALLBACK_MODEL: 'gemini-2.5-flash-lite' }),
+            { async getObjectBuffer() { return { buffer: Buffer.from('risky'), contentType: 'image/jpeg' }; } },
+            { status: () => 'ready', async classify() { return { sensitive: true }; } },
+            {
+                async notifyPostRejected() { },
+                async emitPostModerated(authorId, payload) { eventsRisky.push({ authorId, payload }); },
+            },
+        );
+        serviceRisky.delay = async () => { };
+        await serviceRisky.analyzePost('post_503_risky');
+
+        assert.equal(mockRisky.postUpdates[0].data.moderationStatus, 'PENDING');
+        assert.ok(mockRisky.postUpdates[0].data.moderationReason.length > 0);
+        assert.equal(mockRisky.mediaUpdates.length, 1);
+        assert.equal(eventsRisky[0].payload.moderationStatus, 'PENDING');
+    } finally {
+        global.fetch = originalFetch;
+    }
+}
+
+async function testModerationPolicyThresholdsAndPrompt() {
+    // 1. nsfwScore >= 0.85 forces APPROVED -> REJECTED + sensitive + default reason
+    const forcedReject = enforceModerationPolicy({
+        status: 'APPROVED',
+        nsfwScore: 0.88,
+        violenceScore: 0.05,
+        sensitive: false,
+        reason: null,
+    });
+    assert.equal(forcedReject.status, 'REJECTED');
+    assert.equal(forcedReject.sensitive, true);
+    assert.ok(forcedReject.reason && forcedReject.reason.length > 0);
+
+    // 2. violenceScore = 0.65 upgrades APPROVED -> PENDING + sensitive + default reason
+    const forcedPending = enforceModerationPolicy({
+        status: 'APPROVED',
+        nsfwScore: 0.05,
+        violenceScore: 0.65,
+        sensitive: false,
+        reason: null,
+    });
+    assert.equal(forcedPending.status, 'PENDING');
+    assert.equal(forcedPending.sensitive, true);
+    assert.ok(forcedPending.reason && forcedPending.reason.length > 0);
+
+    // 3. Clean scores stay APPROVED + sensitive = false
+    const clean = enforceModerationPolicy({
+        status: 'APPROVED',
+        nsfwScore: 0.05,
+        violenceScore: 0.02,
+        sensitive: false,
+        reason: null,
+    });
+    assert.equal(clean.status, 'APPROVED');
+    assert.equal(clean.sensitive, false);
+    assert.equal(clean.reason, null);
+
+    // 4. Gemini prompt includes boundary section distinguishing legitimate job/sale vs OTP/deposit scams
+    const promptSection = buildModerationPolicyPromptSection();
+    assert.ok(promptSection.includes('Tin tuyển dụng minh bạch'));
+    assert.ok(promptSection.includes('pass đồ cá nhân'));
+    assert.ok(promptSection.includes('đòi chuyển tiền cọc'));
+    assert.ok(promptSection.includes('mã OTP'));
+    assert.ok(promptSection.includes('CHILD_SAFETY'));
+
+    const postFixture = {
+        id: 'post_policy_prompt',
+        authorId: 'author_1',
+        content: 'Tuyển nhân viên phục vụ quán cà phê, lương 30k/h, không yêu cầu đặt cọc',
+        deletedAt: null,
+        moderationStatus: 'PENDING',
+        moderationReason: null,
+        category: null,
+        media: [],
+    };
+    const mock = createPrismaMock(postFixture);
+    let capturedPrompt = '';
+    const originalFetch = global.fetch;
+    global.fetch = async (url, init) => {
+        if (url.includes(':generateContent')) {
+            const body = JSON.parse(init.body);
+            capturedPrompt = body.contents[0].parts[0].text;
+            return {
+                ok: true,
+                status: 200,
+                async json() {
+                    return {
+                        candidates: [{
+                            content: {
+                                parts: [{
+                                    text: JSON.stringify({
+                                        moderation: { status: 'APPROVED', nsfwScore: 0.01, violenceScore: 0, sensitive: false, reason: null },
+                                        classification: { primaryCategory: 'KINH_DOANH_TAI_CHINH', autoTags: ['tuyen-dung'], visualSummary: 'Tin tuyển dụng minh bạch.' },
+                                    }),
+                                }],
+                            },
+                        }],
+                    };
+                },
+            };
+        }
+        return { ok: true, status: 200, async json() { return { embedding: { values: new Array(768).fill(0.01) } }; } };
+    };
+
+    try {
+        const service = new ContentIntelligenceService(
+            mock.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key' }),
+            { async getObjectBuffer() { return null; } },
+            { status: () => 'unavailable', async classify() { return { sensitive: false }; } },
+        );
+        await service.analyzePost('post_policy_prompt');
+        assert.ok(capturedPrompt.includes('Tin tuyển dụng minh bạch'));
+        assert.ok(capturedPrompt.includes('đòi chuyển tiền cọc'));
+        assert.ok(capturedPrompt.includes('mã OTP'));
+        assert.deepEqual(mock.postUpdates[0].data, {
+            category: 'KINH_DOANH_TAI_CHINH',
+            moderationStatus: 'APPROVED',
+        });
+    } finally {
+        global.fetch = originalFetch;
+    }
+}
+
+function createEditablePostHarness(initialPost) {
+    let state = { ...initialPost, media: [...(initialPost.media ?? [])] };
+    const txUpdates = [];
+    const scheduled = [];
+
+    const prisma = {
+        block: { async findMany() { return []; } },
+        post: {
+            async findUnique() {
+                return { ...state, media: [...state.media] };
+            },
+            async findFirst() {
+                return {
+                    ...state,
+                    author: {
+                        id: state.authorId,
+                        username: 'author_1',
+                        displayName: 'Author One',
+                        avatarUrl: null,
+                        mutedBy: [],
+                    },
+                    media: [...state.media],
+                    _count: { likes: 0, comments: 0, reposts: 0 },
+                    likes: [],
+                    saves: [],
+                    reposts: [],
+                };
+            },
+            async updateMany({ data }) {
+                txUpdates.push(data);
+                state = { ...state, ...data };
+                return { count: 1 };
+            },
+        },
+        postMedia: {
+            async deleteMany() { return { count: 0 }; },
+            async createMany() { return { count: 0 }; },
+        },
+        async $transaction(fn) {
+            return fn(prisma);
+        },
+    };
+
+    const postsService = new PostsService(
+        prisma,
+        { async removeByUrls() { } },
+        {},
+        { async classify() { return { sensitive: false }; } },
+        {
+            isPreModerationPendingEnabled: () => true,
+            schedulePostAnalysis: (postId, options) => {
+                scheduled.push({ postId, options });
+            },
+        },
+        {},
+    );
+
+    return {
+        getState: () => state,
+        txUpdates,
+        scheduled,
+        postsService,
+    };
+}
+
+async function testEditReModerationScenarios() {
+    const originalFetch = global.fetch;
+
+    try {
+        // 3. REJECTED post edited to clean text -> reset PENDING/null -> AI re-approves to APPROVED
+        const rejectedHarness = createEditablePostHarness({
+            id: 'post_rej_edit',
+            authorId: 'author_1',
+            content: 'Nội dung cũ vi phạm',
+            privacy: 'PUBLIC',
+            category: 'TIN_TUC_XA_HOI',
+            moderationStatus: 'REJECTED',
+            moderationReason: 'Lừa đảo tiền cọc',
+            deletedAt: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            media: [],
+        });
+
+        const editCleanRes = await rejectedHarness.postsService.update(
+            'post_rej_edit',
+            'author_1',
+            { content: 'Nội dung mới lành mạnh' },
+            [],
+        );
+        assert.equal(editCleanRes.data.moderationStatus, 'PENDING');
+        assert.equal(editCleanRes.data.moderationReason, null);
+        assert.deepEqual(rejectedHarness.scheduled, [
+            { postId: 'post_rej_edit', options: { isReanalysis: true } },
+        ]);
+
+        const mockClean = createPrismaMock(rejectedHarness.getState());
+        const cleanEvents = [];
+        global.fetch = async (url) => {
+            if (url.includes(':generateContent')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    async json() {
+                        return {
+                            candidates: [{
+                                content: {
+                                    parts: [{
+                                        text: JSON.stringify({
+                                            moderation: { status: 'APPROVED', nsfwScore: 0.01, violenceScore: 0, sensitive: false, reason: null },
+                                            classification: { primaryCategory: 'DOI_SONG_VLOG', autoTags: ['doi-song'], visualSummary: 'Sạch.' },
+                                        }),
+                                    }],
+                                },
+                            }],
+                        };
+                    },
+                };
+            }
+            return { ok: true, status: 200, async json() { return { embedding: { values: new Array(768).fill(0.02) } }; } };
+        };
+        const ciClean = new ContentIntelligenceService(
+            mockClean.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key' }),
+            { async getObjectBuffer() { return null; } },
+            { status: () => 'unavailable', async classify() { return { sensitive: false }; } },
+            {
+                async notifyPostRejected() { throw new Error('must not notify reject'); },
+                async emitPostModerated(authorId, payload) { cleanEvents.push({ authorId, payload }); },
+            },
+        );
+        await ciClean.analyzePost('post_rej_edit', { isReanalysis: true });
+        assert.equal(mockClean.postUpdates[0].data.moderationStatus, 'APPROVED');
+        assert.equal(cleanEvents[0].payload.moderationStatus, 'APPROVED');
+
+        // 4. APPROVED post edited to violating text -> reset PENDING -> AI rejects (anti-edit-bypass)
+        const approvedHarness = createEditablePostHarness({
+            id: 'post_bypass_edit',
+            authorId: 'author_1',
+            content: 'Bài viết ban đầu sạch',
+            privacy: 'PUBLIC',
+            category: 'DOI_SONG_VLOG',
+            moderationStatus: 'APPROVED',
+            moderationReason: null,
+            deletedAt: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            media: [],
+        });
+
+        const editBadRes = await approvedHarness.postsService.update(
+            'post_bypass_edit',
+            'author_1',
+            { content: 'Chuyển khoản cọc 500k gửi mã OTP ngay' },
+            [],
+        );
+        assert.equal(editBadRes.data.moderationStatus, 'PENDING');
+        assert.equal(editBadRes.data.moderationReason, null);
+        assert.equal(approvedHarness.scheduled.length, 1);
+
+        const mockBad = createPrismaMock(approvedHarness.getState());
+        const rejectNotifications = [];
+        global.fetch = async (url) => {
+            if (url.includes(':generateContent')) {
+                return {
+                    ok: true,
+                    status: 200,
+                    async json() {
+                        return {
+                            candidates: [{
+                                content: {
+                                    parts: [{
+                                        text: JSON.stringify({
+                                            moderation: { status: 'REJECTED', nsfwScore: 0.01, violenceScore: 0, sensitive: false, reason: 'Lừa đảo đòi cọc và mã OTP' },
+                                            classification: { primaryCategory: 'TIN_TUC_XA_HOI', autoTags: ['canh-bao'], visualSummary: 'Lừa đảo.' },
+                                        }),
+                                    }],
+                                },
+                            }],
+                        };
+                    },
+                };
+            }
+            return { ok: true, status: 200, async json() { return { embedding: { values: new Array(768).fill(0.03) } }; } };
+        };
+        const ciBad = new ContentIntelligenceService(
+            mockBad.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key' }),
+            { async getObjectBuffer() { return null; } },
+            { status: () => 'unavailable', async classify() { return { sensitive: false }; } },
+            {
+                async notifyPostRejected(authorId, postId, reason) {
+                    rejectNotifications.push({ authorId, postId, reason });
+                },
+                async emitPostModerated() { },
+            },
+        );
+        await ciBad.analyzePost('post_bypass_edit', { isReanalysis: true });
+        assert.equal(mockBad.postUpdates[0].data.moderationStatus, 'REJECTED');
+        assert.equal(mockBad.postUpdates[0].data.moderationReason, 'Lừa đảo đòi cọc và mã OTP');
+        assert.equal(rejectNotifications.length, 1);
+
+        // 5. Privacy-only edit -> keep moderationStatus & moderationReason, do NOT re-run AI
+        const privacyHarness = createEditablePostHarness({
+            id: 'post_privacy_only',
+            authorId: 'author_1',
+            content: 'Không đổi nội dung',
+            privacy: 'PUBLIC',
+            category: 'AM_THUC',
+            moderationStatus: 'REJECTED',
+            moderationReason: 'Giữ nguyên lý do cũ',
+            deletedAt: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+            media: [],
+        });
+
+        const privacyRes = await privacyHarness.postsService.update(
+            'post_privacy_only',
+            'author_1',
+            { content: '  Không đổi nội dung  ', privacy: 'PRIVATE' },
+            [],
+        );
+        assert.equal(privacyRes.data.moderationStatus, 'REJECTED');
+        assert.equal(privacyRes.data.moderationReason, 'Giữ nguyên lý do cũ');
+        assert.equal(privacyHarness.scheduled.length, 0);
+        assert.equal(privacyHarness.txUpdates[0].moderationStatus, undefined);
+    } finally {
+        global.fetch = originalFetch;
+    }
+}
+
+async function testReanalysisResyncsPostTagsAndUpsertsEmbedding() {
+    let fixture = {
+        id: 'post_resync',
+        authorId: 'author_1',
+        content: 'Bữa sáng #pho-bo #ha-noi',
+        deletedAt: null,
+        moderationStatus: 'PENDING',
+        moderationReason: null,
+        category: null,
+        media: [],
+    };
+    const mock = createPrismaMock(fixture);
+    const originalFetch = global.fetch;
+
+    let round = 1;
+    global.fetch = async (url) => {
+        if (url.includes(':generateContent')) {
+            return {
+                ok: true,
+                status: 200,
+                async json() {
+                    return {
+                        candidates: [{
+                            content: {
+                                parts: [{
+                                    text: JSON.stringify({
+                                        moderation: { status: 'APPROVED', nsfwScore: 0.01, violenceScore: 0, sensitive: false, reason: null },
+                                        classification: {
+                                            primaryCategory: round === 1 ? 'AM_THUC' : 'CONG_NGHE',
+                                            autoTags: round === 1 ? ['mon-viet'] : ['laptop', 'ban-phim'],
+                                            visualSummary: round === 1 ? 'Phở bò.' : 'Góc làm việc.',
+                                        },
+                                    }),
+                                }],
+                            },
+                        }],
+                    };
+                },
+            };
+        }
+        return {
+            ok: true,
+            status: 200,
+            async json() {
+                return { embedding: { values: new Array(768).fill(round === 1 ? 0.01 : 0.05) } };
+            },
+        };
+    };
+
+    try {
+        const service = new ContentIntelligenceService(
+            mock.prisma,
+            createMockConfig({ GEMINI_API_KEY: 'test-key' }),
+            { async getObjectBuffer() { return null; } },
+            { status: () => 'unavailable', async classify() { return { sensitive: false }; } },
+        );
+
+        await service.analyzePost('post_resync');
+        assert.equal(mock.tagStore.get('pho-bo').postCount, 1);
+        assert.equal(mock.tagStore.get('ha-noi').postCount, 1);
+        assert.equal(mock.tagStore.get('mon-viet').postCount, 1);
+        assert.equal(mock.postTagPairs.size, 3);
+        assert.equal(mock.executeRawCalls.length, 1);
+
+        // Edit caption to completely different topic and re-analyze
+        round = 2;
+        fixture.content = 'Góc máy mới #setup';
+        await service.analyzePost('post_resync', { isReanalysis: true });
+
+        // Stale tags removed from PostTag and decremented on Tag.postCount
+        assert.equal(mock.tagStore.get('pho-bo').postCount, 0);
+        assert.equal(mock.tagStore.get('ha-noi').postCount, 0);
+        assert.equal(mock.tagStore.get('mon-viet').postCount, 0);
+        assert.equal(mock.tagStore.get('setup').postCount, 1);
+        assert.equal(mock.tagStore.get('laptop').postCount, 1);
+        assert.equal(mock.tagStore.get('ban-phim').postCount, 1);
+        assert.equal(mock.postTagPairs.size, 3);
+
+        // Embedding overwritten via ON CONFLICT ("postId") DO UPDATE
+        assert.equal(mock.executeRawCalls.length, 2);
+        assert.ok(mock.executeRawCalls[1].sql.includes('ON CONFLICT ("postId")'));
+        assert.ok(mock.executeRawCalls[1].sql.includes('DO UPDATE'));
+    } finally {
+        global.fetch = originalFetch;
+    }
+}
+
 (async () => {
     await testCoreCategoriesAndHashtags();
     await testGeminiSuccessAndIdempotentTagCount();
@@ -1019,5 +1854,12 @@ async function testReportThresholdAdminVisibilityAndReels() {
     await testVideoThumbnailAttachedToGemini();
     await testRetryHttp503AndFallbackModel();
     await testReportThresholdAdminVisibilityAndReels();
+    await testBatch1APreModerationPendingAndReasonVisibility();
+    await testBatch1AGeminiApprovedFromPending();
+    await testBatch1AGeminiRejectedNotifiesAuthor();
+    await testBatch1AGemini503FallbackAntiStuck();
+    await testModerationPolicyThresholdsAndPrompt();
+    await testEditReModerationScenarios();
+    await testReanalysisResyncsPostTagsAndUpsertsEmbedding();
     console.log('ALL PHASE 2 TESTS PASSED');
 })();

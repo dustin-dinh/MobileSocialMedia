@@ -88,6 +88,60 @@ export class NotificationsService {
         return notification;
     }
 
+    // Thông báo riêng cho tác giả khi bài viết bị từ chối kiểm duyệt (actorId dùng chính authorId
+    // để đáp ứng khóa ngoại bắt buộc của Notification mà không cần đổi schema).
+    async notifyPostRejected(
+        authorId: string,
+        postId: string,
+        reason?: string | null,
+    ) {
+        const cleanReason = reason?.trim() || null;
+        const notification = await this.prisma.notification.create({
+            data: {
+                type: 'POST_REJECTED',
+                actorId: authorId,
+                recipientId: authorId,
+                postId,
+            },
+            include: { actor: { select: authorSelect } },
+        });
+
+        void this.notificationsGateway
+            .emitToUser(
+                authorId,
+                { ...notification, reason: cleanReason },
+                'notification:new',
+            )
+            .catch(() => undefined);
+
+        const pushBody = cleanReason
+            ? `Bài viết của bạn không được duyệt: ${cleanReason}`
+            : 'Bài viết của bạn không được duyệt do vi phạm tiêu chuẩn cộng đồng.';
+
+        void this.pushToUser(authorId, 'MobileSocialMedia', pushBody, {
+            type: 'POST_REJECTED',
+            postId,
+            commentId: null,
+            actorId: authorId,
+        });
+
+        return notification;
+    }
+
+    // Sự kiện nhẹ qua Socket.IO để ứng dụng Mobile cập nhật badge/trạng thái kiểm duyệt tức thì.
+    async emitPostModerated(
+        authorId: string,
+        payload: {
+            postId: string;
+            moderationStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
+            moderationReason: string | null;
+        },
+    ): Promise<void> {
+        await this.notificationsGateway
+            .emitToUser(authorId, payload, 'post:moderated')
+            .catch(() => undefined);
+    }
+
     async notifyMentions(
         actorId: string,
         content: string | null | undefined,

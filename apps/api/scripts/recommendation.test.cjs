@@ -330,7 +330,9 @@ async function testHardFilteringAndSeenPenalty() {
         makeReelPost({ id: 'p_ok_seen', authorId: 'a2', createdAt: now, likes: 100 }),
         makeReelPost({ id: 'p_horizontal', authorId: 'a3', reelEligible: false, createdAt: now }),
         makeReelPost({ id: 'p_pending', authorId: 'a4', moderationStatus: 'PENDING', createdAt: now }),
+        makeReelPost({ id: 'p_own_pending', authorId: 'viewer_1', moderationStatus: 'PENDING', createdAt: now }),
         makeReelPost({ id: 'p_rejected', authorId: 'a5', moderationStatus: 'REJECTED', createdAt: now }),
+        makeReelPost({ id: 'p_own_rejected', authorId: 'viewer_1', moderationStatus: 'REJECTED', createdAt: now }),
         makeReelPost({ id: 'p_blocked', authorId: 'a_blocked', createdAt: now }),
         makeReelPost({ id: 'p_muted', authorId: 'a_muted', createdAt: now }),
         makeReelPost({ id: 'p_excluded', authorId: 'a6', createdAt: now }),
@@ -362,9 +364,9 @@ async function testHardFilteringAndSeenPenalty() {
 }
 
 async function testHomeFeedFreshnessFirstAndPersonalization() {
-    const now = new Date('2026-12-18T10:00:00.000Z');
-    const brandNew = new Date('2026-12-18T09:58:00.000Z');
-    const olderSameTime = new Date('2026-12-17T20:00:00.000Z');
+    const now = new Date();
+    const brandNew = new Date(now.getTime() - 2 * 60_000);
+    const olderSameTime = new Date(now.getTime() - 14 * 3_600_000);
 
     const posts = [
         makeReelPost({

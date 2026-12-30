@@ -12,7 +12,7 @@
  *   const unsub = feedEvents.on('postCreated', (post) => { … });
  *   return unsub;
  */
-import type { Post, PostAuthor } from './types';
+import type { Post, PostAuthor, PostModerationStatus } from './types';
 
 type FeedEventMap = {
   /** Fired whenever a post's comment total changes (added or deleted). */
@@ -24,6 +24,12 @@ type FeedEventMap = {
   postDeleted: { postId: string };
   /** The viewer hid the post, or blocked its author (`authorId`). */
   postHidden: { authorId?: string; postId?: string };
+  /** Realtime backend moderation update for one of the current user's posts. */
+  postModerated: {
+    moderationReason: string | null;
+    moderationStatus: PostModerationStatus;
+    postId: string;
+  };
   postUpdated: Post;
   profileUpdated: PostAuthor;
 };
@@ -78,6 +84,8 @@ export const feedEvents = {
   emitPostDeleted: (postId: string) => emit('postDeleted', { postId }),
   emitPostHidden: (payload: { authorId?: string; postId?: string }) =>
     emit('postHidden', payload),
+  emitPostModerated: (payload: FeedEventMap['postModerated']) =>
+    emit('postModerated', payload),
   emitProfileUpdated: (author: PostAuthor) => emit('profileUpdated', author),
   emitPostUpdated: (post: Post) => emit('postUpdated', post),
   on,

@@ -10,7 +10,8 @@ export type NotificationType =
   | 'REPOST'
   | 'MENTION'
   | 'FOLLOW_REQUEST'
-  | 'FOLLOW_ACCEPT';
+  | 'FOLLOW_ACCEPT'
+  | 'POST_REJECTED';
 
 export type NotificationActor = {
   avatarUrl: string | null;

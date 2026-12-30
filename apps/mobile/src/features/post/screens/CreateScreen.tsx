@@ -191,6 +191,10 @@ export function CreateScreen({ navigation }: CreateScreenProps) {
       // Notify HomeScreen to prepend the new post
       feedEvents.emit('postCreated', newPost);
 
+      if (newPost.moderationStatus === 'PENDING') {
+        showToast('Đã gửi bài viết, hệ thống đang kiểm duyệt...');
+      }
+
       // Reset form
       setContent('');
       clearImages();

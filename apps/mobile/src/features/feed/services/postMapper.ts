@@ -6,7 +6,14 @@
  * feed mixes plain posts with reposts. Every post-shaped response goes through
  * `mapApiPost` / `mapApiFeedItem`.
  */
-import type { FeedResponse, Post, PostAuthor, PostMediaType, PostPrivacy } from '../types';
+import type {
+  FeedResponse,
+  Post,
+  PostAuthor,
+  PostMediaType,
+  PostModerationStatus,
+  PostPrivacy,
+} from '../types';
 
 export type ApiPost = {
   author: PostAuthor;
@@ -31,6 +38,8 @@ export type ApiPost = {
     url: string;
     width?: number | null;
   }>;
+  moderationReason?: string | null;
+  moderationStatus?: string;
   privacy?: string;
   repostsCount?: number;
 };
@@ -76,6 +85,16 @@ export function toApiPrivacy(privacy: PostPrivacy): string {
   return privacy === 'ONLY_ME' ? 'PRIVATE' : privacy;
 }
 
+function fromApiModerationStatus(
+  status: string | undefined,
+): PostModerationStatus | undefined {
+  if (status === 'APPROVED' || status === 'PENDING' || status === 'REJECTED') {
+    return status;
+  }
+
+  return undefined;
+}
+
 export function mapApiPost(post: ApiPost): Post {
   return {
     author: post.author,
@@ -88,6 +107,8 @@ export function mapApiPost(post: ApiPost): Post {
     isReposted: post.isReposted ?? false,
     isSaved: post.isSaved ?? false,
     likesCount: post.likeCount ?? 0,
+    moderationReason: post.moderationReason ?? null,
+    moderationStatus: fromApiModerationStatus(post.moderationStatus),
     myReaction: (post.myReaction as Post['myReaction']) ?? (post.isLiked ? 'LIKE' : null),
     media: (post.media ?? []).map((item) => ({
       durationMs: item.durationMs ?? undefined,

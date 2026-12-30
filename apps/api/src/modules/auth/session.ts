@@ -14,15 +14,17 @@ export const SESSION_REVOKED_ERROR = {
 export async function assertSessionValid(
     prisma: PrismaService,
     payload: { sub?: string; ver?: number },
-): Promise<void> {
+): Promise<{ role: string }> {
     const user = payload.sub
         ? await prisma.user.findUnique({
             where: { id: payload.sub },
-            select: { tokenVersion: true, deletedAt: true },
+            select: { tokenVersion: true, deletedAt: true, role: true },
         })
         : null;
 
     if (!user || user.deletedAt || user.tokenVersion !== (payload.ver ?? 0)) {
         throw new UnauthorizedException(SESSION_REVOKED_ERROR);
     }
+
+    return { role: user.role };
 }

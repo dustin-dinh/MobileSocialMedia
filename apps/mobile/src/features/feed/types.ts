@@ -39,6 +39,9 @@ export type PostMedia = {
 /** Post privacy levels. */
 export type PostPrivacy = 'PUBLIC' | 'FRIENDS' | 'ONLY_ME';
 
+/** Backend AI/admin moderation state. */
+export type PostModerationStatus = 'APPROVED' | 'PENDING' | 'REJECTED';
+
 /** A single post as returned by the API. */
 export type Post = {
   author: PostAuthor;
@@ -56,6 +59,10 @@ export type Post = {
   isSaved: boolean;
   likesCount: number;
   media: PostMedia[];
+  /** Reason for `PENDING`/`REJECTED`; only returned to the author or ADMIN. */
+  moderationReason?: string | null;
+  /** Backend AI/admin moderation state (`APPROVED` | `PENDING` | `REJECTED`). */
+  moderationStatus?: PostModerationStatus;
   /** The viewer's reaction; `LIKE` is the plain heart. Null or absent when there is none. */
   myReaction?: ReactionType | null;
   privacy?: PostPrivacy;

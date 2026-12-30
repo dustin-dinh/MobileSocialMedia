@@ -721,3 +721,59 @@ After `POST /posts` or `POST /posts/media` succeeds and persists the post, `Cont
 
 - `ReelPlayer` loads media asynchronously via `player.replaceAsync(...)` with unmount/stale-load cancellation and reports real `durationMs`, `watchMs`, and `hasStartedPlayback`; `useReelViewTracker` emits `SKIP` only when `durationMs > 0 || watchMs > 0 || hasStartedPlayback`.
 - `StoriesTray` / `storyService` applies a 30-second passive cooldown and in-flight deduplication on `GET /api/stories/feed`, while still forcing immediate refetch on pull-to-refresh, mute, account switch, or story create/view/delete.
+
+## Batch 1A: TikTok-Style Pre-Moderation (`PENDING` Hold, `moderationReason`, `POST_REJECTED`, 2026-12-30)
+
+### Configuration
+
+- **`POST_PRE_MODERATION_PENDING`** (optional env var):
+  - When explicitly set to `"true"` or `"false"`, that value wins.
+  - When unset, defaults to `true` if `GEMINI_API_KEY` is configured and `false` otherwise (preserving local non-AI smoke tests).
+
+### Post creation & response fields
+
+- When pre-moderation is enabled, `POST /api/posts` and `POST /api/posts/media` persist `moderationStatus = "PENDING"` and return immediately without blocking the client on Gemini.
+- Every Post DTO (`POST`, feed, repost `originalPost`, detail, profile posts, saved, search, Reels) includes:
+  - `moderationStatus`: `"PENDING" | "APPROVED" | "REJECTED"`.
+  - `moderationReason`: `string | null` — exposed **only** to the post's author (`authorId === viewerId`) or an `ADMIN`; always returned as `null` to every other viewer.
+- Database addition: `Post.moderationReason TEXT` (nullable; migration `20261230093000_add_post_moderation_reason`).
+
+### Visibility & Reels rules (tightened)
+
+- **`visiblePostWhere(viewerId)`:**
+  - `moderationStatus = "APPROVED"` follows normal privacy (`PUBLIC` / `FRIENDS` / `PRIVATE`).
+  - `moderationStatus = "PENDING"` and `"REJECTED"` are visible **only** to the post author (`authorId === viewerId`) and completely hidden from all other users across Home Feed, Reels, Search, Profile posts/reposts, Post Detail, Comments, Likes, Saves, and Reposts.
+- **`GET /api/reels/feed` (`RecommendationService`):** Strictly requires `moderationStatus = "APPROVED"`, excluding `PENDING` and `REJECTED` videos even for the author.
+- **`GET /api/hashtags/trending`:** Strictly requires `moderationStatus = "APPROVED"`.
+
+### Background AI verdicts & anti-stuck fallback (`ContentIntelligenceService`)
+
+- **`APPROVED`:** updates `moderationStatus = "APPROVED"` and clears `moderationReason = null`.
+- **`PENDING`:** keeps `moderationStatus = "PENDING"` and stores `moderationReason` (if provided) for moderator review.
+- **`REJECTED`:** updates `moderationStatus = "REJECTED"`, stores `moderationReason` (fallback message when omitted), marks all attached `PostMedia.sensitive = true` (retaining rows so the author sees the reason and admins can review appeals), creates a `POST_REJECTED` notification, and sends push + socket alerts.
+- **Anti-stuck fallback when Gemini fails (`503`/`429`/timeout after retries + `GEMINI_FALLBACK_MODEL`) or key is missing on a `PENDING` post:**
+  - Runs local ONNX `ImageModerationService` + `hasScamWarning()` (`text-safety.ts`).
+  - If all media are clean (`sensitive === false`) and text has no scam warning, automatically sets `moderationStatus = "APPROVED"` and `moderationReason = null`.
+  - Otherwise keeps `moderationStatus = "PENDING"` with a concise Vietnamese `moderationReason` for admin review.
+- **Admin report resolution (`POST /api/admin/reports/:id/resolve` for `POST`):**
+  - `DISMISS`: restores `PENDING` -> `APPROVED` and clears `moderationReason = null`.
+  - `REMOVE_CONTENT`: sets `deletedAt`, `moderationStatus = "REJECTED"`, and stores `reason` into `moderationReason` when supplied.
+
+### Real-time moderation notifications (`/notifications` Socket.IO)
+
+- **`Notification` type `POST_REJECTED`:** Created when a post transitions to `REJECTED` (`actorId = authorId`, `recipientId = authorId`, `postId` set; satisfies the existing non-null `actorId` FK). Emitted via `notification:new` (including `reason`) and Expo push to `authorId`.
+- **Socket event `post:moderated`:** Emitted to room `user:<authorId>` whenever a post's `moderationStatus` or `moderationReason` changes:
+  `{ postId, moderationStatus: "PENDING" | "APPROVED" | "REJECTED", moderationReason: string | null }`.
+
+### Centralized moderation policy & edit re-moderation (`PATCH /api/posts/:id`)
+
+- **Policy source of truth (`apps/api/src/modules/moderation/moderation-policy.ts`):**
+  - Injects the 5-group Vietnamese boundary rubric (`SCAM_FINANCIAL`, `NSFW_18_PLUS`, `VIOLENCE_GORE`, `HARASSMENT_HATE_ILLEGAL`, `CHILD_SAFETY`) into Gemini Flash prompts via `buildModerationPolicyPromptSection()`.
+  - Enforces hard numeric score thresholds via `enforceModerationPolicy()`: `nsfwScore >= 0.85` or `violenceScore >= 0.85` forces `REJECTED` + `sensitive = true`; `>= 0.50` upgrades `APPROVED -> PENDING` + `sensitive = true`; fills default Vietnamese reasons when omitted. Does not auto-reject purely from `hasScamWarning`.
+- **`PATCH /api/posts/:id` re-moderation:**
+  - When trimmed `content` changes (`contentChanged`) or images are added/removed (`mediaChanged`):
+    - If `POST_PRE_MODERATION_PENDING` is enabled, resets `moderationStatus = "PENDING"` and `moderationReason = null` immediately upon saving.
+    - Schedules background `ContentIntelligenceService.schedulePostAnalysis(postId, { isReanalysis: true })` to re-run moderation, update `category`, sync `PostTag` (removing stale links and decrementing `Tag.postCount`), upsert `PostEmbedding` (`ON CONFLICT ("postId") DO UPDATE`), emit `post:moderated`, and send `POST_REJECTED` if the re-analysis rejects the post.
+    - Allows a previously `REJECTED` post edited to clean content to return to `APPROVED`, and catches an `APPROVED` post edited to violating content (anti-edit-bypass).
+  - When **only** `privacy` changes (`!contentChanged && !mediaChanged`): preserves `moderationStatus` and `moderationReason` and skips re-analysis.
+  - Response returns `{ data: Post }` including `moderationStatus` and `moderationReason` (`moderationReason` visible only to the author or `ADMIN`).

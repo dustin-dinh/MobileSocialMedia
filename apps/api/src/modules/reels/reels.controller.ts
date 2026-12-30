@@ -15,7 +15,7 @@ import { ReelFeedQueryDto } from './dto/reel-feed-query.dto';
 import { UploadUrlDto } from './dto/upload-url.dto';
 import { ReelsService } from './reels.service';
 
-type AuthedRequest = { user: { userId: string }; hostname: string };
+type AuthedRequest = { user: { userId: string; role?: string }; hostname: string };
 
 @Controller()
 @UseGuards(JwtAuthGuard)
@@ -37,6 +37,7 @@ export class ReelsController {
             request.user.userId,
             query.limit,
             (query.exclude ?? '').split(',').filter(Boolean).slice(-50),
+            request.user.role === 'ADMIN',
         );
     }
 

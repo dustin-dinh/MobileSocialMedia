@@ -358,7 +358,7 @@ export function NotificationsScreen() {
         }
         renderItem={({ item }) => (
           <NotificationItem
-            isFollowPending={pendingFollowIds.has(item.actor.id)}
+            isFollowPending={Boolean(item.actor?.id && pendingFollowIds.has(item.actor.id))}
             notification={item}
             onPressItem={handlePressItem}
             onToggleFollowBack={handleToggleFollowBack}

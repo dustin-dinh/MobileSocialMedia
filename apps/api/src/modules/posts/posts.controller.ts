@@ -55,47 +55,51 @@ export class PostsController {
 
     @Get('feed')
     async getFeed(
-        @Request() request: { user: { userId: string } },
+        @Request() request: { user: { userId: string; role?: string } },
         @Query() query: FeedQueryDto,
     ) {
         return this.postsService.getFeed(
             request.user.userId,
             query,
+            request.user.role === 'ADMIN',
         );
     }
 
     // Các route tĩnh phải đứng trước `:id`.
     @Get('search')
     async search(
-        @Request() request: { user: { userId: string } },
+        @Request() request: { user: { userId: string; role?: string } },
         @Query() query: PostSearchQueryDto,
     ) {
         return this.postsService.search(
             request.user.userId,
             query.q,
             query,
+            request.user.role === 'ADMIN',
         );
     }
 
     @Get('saved')
     async findSaved(
-        @Request() request: { user: { userId: string } },
+        @Request() request: { user: { userId: string; role?: string } },
         @Query() query: FeedQueryDto,
     ) {
         return this.postsService.findSaved(
             request.user.userId,
             query,
+            request.user.role === 'ADMIN',
         );
     }
 
     @Get(':id')
     async findOne(
-        @Request() request: { user: { userId: string } },
+        @Request() request: { user: { userId: string; role?: string } },
         @Param('id') id: string,
     ) {
         return this.postsService.findOne(
             id,
             request.user.userId,
+            request.user.role === 'ADMIN',
         );
     }
 
@@ -103,7 +107,7 @@ export class PostsController {
     @Patch(':id')
     @UseInterceptors(FilesInterceptor('images', 4))
     async update(
-        @Request() request: { user: { userId: string } },
+        @Request() request: { user: { userId: string; role?: string } },
         @Param('id') id: string,
         @Body() dto: UpdatePostDto,
         @UploadedFiles() images: Express.Multer.File[],
@@ -113,6 +117,7 @@ export class PostsController {
             request.user.userId,
             dto,
             images ?? [],
+            request.user.role === 'ADMIN',
         );
     }
 

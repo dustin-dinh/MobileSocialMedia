@@ -318,6 +318,10 @@ export const PostCard = memo(function PostCard({
 
   const displayName = post.author.displayName ?? post.author.username;
   const canRepost = !isAuthor && post.privacy !== 'ONLY_ME';
+  const showModerationBanner =
+    isAuthor &&
+    (post.moderationStatus === 'PENDING' || post.moderationStatus === 'REJECTED');
+  const moderationReasonText = post.moderationReason?.trim() || null;
 
   const privacyIconName =
     post.privacy === 'FRIENDS'
@@ -399,6 +403,50 @@ export const PostCard = memo(function PostCard({
           <ClayIcon name="DotsThree" size={20} weight="bold" color={clayColors.caption} />
         </Pressable>
       </View>
+
+      {/* ── Moderation Status Banner (author only, non-approved) ── */}
+      {showModerationBanner ? (
+        post.moderationStatus === 'PENDING' ? (
+          <View
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            style={[styles.moderationBanner, styles.moderationPending]}
+          >
+            <ClayIcon
+              color={clayColors.textSecondary}
+              name="WarningCircle"
+              size={16}
+              weight="regular"
+            />
+            <ClayText style={styles.moderationTextPending} variant="caption">
+              Đang kiểm duyệt nội dung — chỉ mình bạn thấy trong lúc chờ AI xác minh
+            </ClayText>
+          </View>
+        ) : (
+          <View
+            accessibilityLiveRegion="polite"
+            accessibilityRole="alert"
+            style={[styles.moderationBanner, styles.moderationRejected]}
+          >
+            <ClayIcon
+              color={clayColors.errorInk}
+              name="ShieldWarning"
+              size={16}
+              weight="bold"
+            />
+            <View style={styles.moderationTextBlock}>
+              <ClayText style={styles.moderationTitleRejected} variant="caption">
+                Bài viết không được phê duyệt hiển thị
+              </ClayText>
+              {moderationReasonText ? (
+                <ClayText style={styles.moderationReasonRejected} variant="caption">
+                  Lý do: {moderationReasonText}
+                </ClayText>
+              ) : null}
+            </View>
+          </View>
+        )
+      ) : null}
 
       {/* ── Content ────────────────────────────────────────── */}
       {post.content.trim().length > 0 && (
@@ -735,6 +783,43 @@ const styles = StyleSheet.create({
   },
   metaText: {
     flexShrink: 1,
+  },
+  moderationBanner: {
+    alignItems: 'flex-start',
+    borderRadius: clayRadii.control,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 10,
+    marginHorizontal: feedSpacing.cardPadding,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  moderationPending: {
+    backgroundColor: clayColors.surfaceWell,
+    borderColor: clayColors.border,
+  },
+  moderationReasonRejected: {
+    color: clayColors.errorInk,
+    lineHeight: 18,
+  },
+  moderationRejected: {
+    backgroundColor: clayColors.errorBg,
+    borderColor: clayColors.error,
+  },
+  moderationTextBlock: {
+    flex: 1,
+    gap: 2,
+  },
+  moderationTextPending: {
+    color: clayColors.textSecondary,
+    flex: 1,
+    lineHeight: 18,
+  },
+  moderationTitleRejected: {
+    color: clayColors.errorInk,
+    fontFamily: fontFamilies.semiBold,
+    lineHeight: 18,
   },
   moreButton: {
     alignItems: 'center',

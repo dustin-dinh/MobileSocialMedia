@@ -159,6 +159,8 @@ export class AdminService implements OnModuleInit {
                 select: {
                     id: true,
                     content: true,
+                    moderationStatus: true,
+                    moderationReason: true,
                     deletedAt: true,
                     author: { select: { ...authorSelect, bannedAt: true } },
                     media: {
@@ -288,7 +290,11 @@ export class AdminService implements OnModuleInit {
             if (targetType === 'POST') {
                 await this.prisma.post.updateMany({
                     where: { id: targetId, deletedAt: null },
-                    data: { deletedAt: new Date(), moderationStatus: 'REJECTED' },
+                    data: {
+                        deletedAt: new Date(),
+                        moderationStatus: 'REJECTED',
+                        ...(reason ? { moderationReason: reason } : {}),
+                    },
                 });
             } else if (targetType === 'COMMENT') {
                 // Ẩn, không xóa: khôi phục được bằng POST /admin/comments/:id/restore.
@@ -328,7 +334,7 @@ export class AdminService implements OnModuleInit {
         if (action === 'DISMISS' && targetType === 'POST') {
             await this.prisma.post.updateMany({
                 where: { id: targetId, deletedAt: null, moderationStatus: 'PENDING' },
-                data: { moderationStatus: 'APPROVED' },
+                data: { moderationStatus: 'APPROVED', moderationReason: null },
             });
         }
 

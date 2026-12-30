@@ -468,6 +468,7 @@ export class UsersService {
         viewerUserId: string,
         page: number,
         limit: number,
+        isAdmin = false,
     ) {
         const where = {
             AND: [
@@ -495,8 +496,9 @@ export class UsersService {
             }),
         ]);
 
+        const dtoOptions = { viewerId: viewerUserId, isAdmin };
         return {
-            data: posts.map(toPostDto),
+            data: posts.map((post) => toPostDto(post, dtoOptions)),
             meta: pageMeta(page, limit, total),
         };
     }
@@ -507,6 +509,7 @@ export class UsersService {
         viewerUserId: string,
         page: number,
         limit: number,
+        isAdmin = false,
     ) {
         const where = {
             userId: targetUserId,
@@ -527,8 +530,9 @@ export class UsersService {
             this.prisma.repost.count({ where }),
         ]);
 
+        const dtoOptions = { viewerId: viewerUserId, isAdmin };
         return {
-            data: reposts.map((repost) => toRepostDto(repost, true)),
+            data: reposts.map((repost) => toRepostDto(repost, true, dtoOptions)),
             meta: pageMeta(page, limit, total),
         };
     }

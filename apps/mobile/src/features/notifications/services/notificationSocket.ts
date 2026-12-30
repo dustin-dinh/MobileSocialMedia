@@ -9,14 +9,26 @@
 import { io, type Socket } from 'socket.io-client';
 
 import { apiConfig } from '../../../config/api';
+import type { PostModerationStatus } from '../../feed/types';
+
+export type PostModeratedPayload = {
+  moderationReason: string | null;
+  moderationStatus: PostModerationStatus;
+  postId: string;
+};
 
 type Listener = () => void;
 
 const NEW_NOTIFICATION_EVENT = 'notification:new';
 const listeners = new Set<Listener>();
 
-/** Events whose payload is handed to subscribers as is (direct messages). */
-const FORWARDED_EVENTS = ['message:new', 'message:read', 'conversation:updated'] as const;
+/** Events whose payload is handed to subscribers as is. */
+const FORWARDED_EVENTS = [
+  'message:new',
+  'message:read',
+  'conversation:updated',
+  'post:moderated',
+] as const;
 type ForwardedEvent = (typeof FORWARDED_EVENTS)[number];
 type EventHandler = (payload: unknown) => void;
 const eventHandlers = new Map<string, Set<EventHandler>>();

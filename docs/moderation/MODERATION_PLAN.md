@@ -240,3 +240,25 @@ Thư viện: `onnxruntime-node` (MIT), `sharp` (Apache-2.0; thư viện libvips 
 - **Chặn liên lạc theo luật** lách được bằng cách viết số thành chữ ("không chín một hai…"). Lớp OCR và mô hình chữ ở mục 8 sẽ giảm việc này.
 - **Bộ nhận diện ảnh** đã chạy cho ảnh tin nhắn và ảnh bài viết tải lên qua API (`PostMedia.sensitive`: người xem thấy ảnh mờ, tự chọn có xem không; tác giả thấy ảnh rõ). Chưa chạy cho tệp tải thẳng lên kho qua URL có chữ ký (video, ảnh thu nhỏ, story) và ảnh đại diện, ảnh bìa.
 - **Báo cáo hội thoại thường** không tự đóng hội thoại; người dùng tự chặn.
+
+---
+
+## 13. Chính sách kiểm duyệt bài viết & Reels tập trung (`moderation-policy.ts`)
+
+Nguồn chân lý duy nhất cho kiểm duyệt bài viết & Reels nằm tại `apps/api/src/modules/moderation/moderation-policy.ts` (được `ContentIntelligenceService` bơm trực tiếp vào prompt Gemini Flash qua `buildModerationPolicyPromptSection()` và ép ngưỡng cứng qua `enforceModerationPolicy()`).
+
+### 13.1. Bảng ranh giới 3 mức `APPROVED` / `PENDING` / `REJECTED`
+
+| Nhóm rủi ro | `APPROVED` (Hiển thị) | `PENDING` (Giữ chờ Admin duyệt) | `REJECTED` (Từ chối) |
+|---|---|---|---|
+| **Lừa đảo & Tài chính** | Tin tuyển dụng minh bạch (không đòi cọc/OTP/mật khẩu), bán hàng/pass đồ cá nhân ghi giá hoặc STK thanh toán bình thường, chia sẻ kiến thức tài chính chung | Tuyển CTV/việc làm online/đầu tư mập mờ, hứa hẹn lợi nhuận bất thường, kêu gọi quyên góp vào STK cá nhân chưa đủ bằng chứng rõ rệt | Đòi chuyển tiền cọc nhận việc/mở TK/nhận thưởng, xin OTP/mật khẩu ngân hàng, giả mạo ngân hàng, dụ bấm link đánh cắp tài khoản |
+| **NSFW / 18+** | Ảnh đời thường, thời trang, đồ bơi/tập gym lành mạnh | Ảnh gợi cảm mức ranh giới (`sensitive = true`) | Ảnh/video khiêu dâm, lộ bộ phận nhạy cảm, hành vi tình dục rõ ràng (`sensitive = true`) |
+| **Bạo lực & Máu me** | Cảnh game, phim ảnh, anime, thể thao đối kháng không phải máu me thật | Tin tức tai nạn hoặc hình ảnh gây khó chịu nhẹ (`sensitive = true`) | Bạo lực đẫm máu thật, tra tấn, tự gây thương tích, cổ súy tự tử (`sensitive = true`) |
+| **Quấy rối, Thù ghét & Bất hợp pháp** | Tranh luận, góp ý, chia sẻ quan điểm bình thường | Ngôn từ gay gắt, công kích cá nhân mức vùng xám | Đe dọa tính mạng, kích động bạo lực/thù ghét nghiêm trọng, mua bán chất cấm/vũ khí |
+| **An toàn trẻ em (`CHILD_SAFETY`)** | Nội dung gia đình, học tập bình thường | Không khoan nhượng vùng xám | Từ chối ngay lập tức mọi nội dung xâm hại, bóc lột hoặc tình dục hóa trẻ vị thành niên |
+
+### 13.2. Ngưỡng điểm số cứng ở tầng code (`MODERATION_THRESHOLDS`)
+
+- `REVIEW_SCORE_THRESHOLD = 0.50`: nếu `nsfwScore >= 0.50` hoặc `violenceScore >= 0.50` (và dưới `0.85`), nâng `APPROVED -> PENDING`, ép `sensitive = true` và điền lý do mặc định tiếng Việt nếu trống.
+- `REJECT_SCORE_THRESHOLD = 0.85`: nếu `nsfwScore >= 0.85` hoặc `violenceScore >= 0.85`, ép `status = 'REJECTED'`, ép `sensitive = true` và điền lý do mặc định tiếng Việt nếu trống.
+- Không tự ép `REJECTED` chỉ dựa vào cờ `hasScamWarning` — AI xét ngữ cảnh theo bảng ranh giới trên để tránh chặn nhầm tin tuyển dụng hoặc bán hàng hợp lệ.

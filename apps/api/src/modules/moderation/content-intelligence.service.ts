@@ -1,7 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { PrismaService } from '../../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { StorageService } from '../storage/storage.service';
 import {
     CORE_CATEGORIES,
@@ -10,6 +11,10 @@ import {
     normalizeCoreCategory,
 } from './core-categories';
 import { ImageModerationService } from './image-moderation.service';
+import {
+    buildModerationPolicyPromptSection,
+    enforceModerationPolicy,
+} from './moderation-policy';
 import { hasScamWarning, normalizeVietnamese } from './text-safety';
 
 const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
@@ -171,26 +176,59 @@ export class ContentIntelligenceService {
         private readonly configService: ConfigService,
         private readonly storageService: StorageService,
         private readonly imageModeration: ImageModerationService,
+        @Optional()
+        private readonly notificationsService?: NotificationsService,
     ) { }
 
-    // Chạy nền (fire-and-forget) sau khi tạo bài viết để không làm chậm hoặc làm lỗi response cho client.
-    schedulePostAnalysis(postId: string): void {
-        void this.analyzePost(postId).catch((error) => {
+    // Bật chế độ treo PENDING kiểu TikTok trước khi AI duyệt xong:
+    // ưu tiên biến env rõ ràng true/false; mặc định true khi có GEMINI_API_KEY, false khi không có.
+    isPreModerationPendingEnabled(): boolean {
+        const raw = this.configService
+            ?.get<string>('POST_PRE_MODERATION_PENDING')
+            ?.trim()
+            .toLowerCase();
+
+        if (raw === 'true') {
+            return true;
+        }
+        if (raw === 'false') {
+            return false;
+        }
+
+        const apiKey = this.configService?.get<string>('GEMINI_API_KEY')?.trim() || '';
+        return Boolean(apiKey);
+    }
+
+    getInitialModerationStatus(): 'PENDING' | 'APPROVED' {
+        return this.isPreModerationPendingEnabled() ? 'PENDING' : 'APPROVED';
+    }
+
+    // Chạy nền (fire-and-forget) sau khi tạo hoặc sửa bài viết để không làm chậm hoặc làm lỗi response cho client.
+    schedulePostAnalysis(
+        postId: string,
+        options?: { isReanalysis?: boolean },
+    ): void {
+        void this.analyzePost(postId, options).catch((error) => {
             this.logger.warn(
                 `Background content intelligence failed for post ${postId}: ${(error as Error).message}`,
             );
         });
     }
 
-    async analyzePost(postId: string): Promise<void> {
+    async analyzePost(
+        postId: string,
+        options?: { isReanalysis?: boolean },
+    ): Promise<void> {
         try {
             const post = await this.prisma.post.findUnique({
                 where: { id: postId },
                 select: {
                     id: true,
+                    authorId: true,
                     content: true,
                     deletedAt: true,
                     moderationStatus: true,
+                    moderationReason: true,
                     category: true,
                     media: {
                         orderBy: { order: 'asc' },
@@ -255,19 +293,47 @@ export class ContentIntelligenceService {
                 autoTags = aiResult.classification.autoTags;
 
                 await this.applyAiModerationAndCategory(
-                    post.id,
-                    post.moderationStatus,
-                    post.category,
+                    post,
                     aiResult,
                     visualAssets,
+                    Boolean(flashOutcome?.textOnlyFallback),
+                    Boolean(options?.isReanalysis),
+                );
+            } else {
+                const { anySensitive } = await this.applyLocalFallbackModeration(
+                    visualAssets,
+                    post.media,
                 );
 
-                // Nếu chỉ fallback text-only thành công sau lỗi ảnh HTTP 400, vẫn chạy ONNX cục bộ cho cờ sensitive.
-                if (flashOutcome?.textOnlyFallback && visualAssets.length > 0) {
-                    await this.applyLocalFallbackModeration(visualAssets);
+                // Cơ chế chống kẹt bài khi Gemini lỗi/thiếu key trong lúc bài đang treo PENDING:
+                // ảnh sạch + text không rủi ro -> tự mở APPROVED; có dấu hiệu rủi ro -> giữ PENDING kèm lý do.
+                if (post.moderationStatus === 'PENDING') {
+                    const nextStatus: ModerationVerdictStatus =
+                        !anySensitive && !scamHint ? 'APPROVED' : 'PENDING';
+                    const nextReason =
+                        nextStatus === 'APPROVED'
+                            ? null
+                            : anySensitive && scamHint
+                                ? 'Hình ảnh có dấu hiệu nhạy cảm và nội dung chứa từ khóa rủi ro, chờ quản trị viên duyệt.'
+                                : anySensitive
+                                    ? 'Hình ảnh có dấu hiệu nhạy cảm, chờ quản trị viên duyệt.'
+                                    : 'Nội dung có dấu hiệu từ khóa rủi ro/lừa đảo, chờ quản trị viên duyệt.';
+
+                    await this.prisma.post.update({
+                        where: { id: post.id },
+                        data: {
+                            moderationStatus: nextStatus,
+                            moderationReason: nextReason,
+                        },
+                    });
+
+                    await this.safeEmitPostModerated(
+                        post.authorId,
+                        post.id,
+                        nextStatus,
+                        nextReason,
+                    );
                 }
-            } else {
-                await this.applyLocalFallbackModeration(visualAssets);
             }
 
             // Bước C: Gộp hashtag thủ công + tự động (tối đa 8 tag/bài) và upsert Tag/PostTag không đếm trùng.
@@ -468,11 +534,7 @@ export class ContentIntelligenceService {
             '- Phân tích cả ảnh/thumbnail lẫn caption. Khi caption ngắn hoặc chung chung (ví dụ "Yeah", "Hello", icon), ưu tiên phân loại theo nội dung hiển thị trong ảnh/thumbnail.',
             '- CHỈ chọn DOI_SONG_VLOG làm phương án cuối cùng khi bài viết hoàn toàn không khớp 14 danh mục cụ thể còn lại.',
             '- Nội dung meme, ảnh chế, hài hước, troll bắt buộc chọn HAI_HUOC.',
-            'Quy tắc kiểm duyệt:',
-            '- "APPROVED": bài viết bình thường, an toàn.',
-            '- "PENDING": nội dung nhạy cảm, cần làm mờ hoặc nghi ngờ lừa đảo/bạo lực nhẹ cần quản trị viên xem.',
-            '- "REJECTED": chỉ dùng khi vi phạm nghiêm trọng rõ ràng (khiêu dâm/NSFW nặng, bạo lực đẫm máu, xâm hại trẻ em, lừa đảo rõ rệt).',
-            '- "sensitive": true nếu ảnh chứa nội dung gợi dục/nhạy cảm/máu me cần làm mờ.',
+            buildModerationPolicyPromptSection(),
             `Caption bài viết: ${caption?.trim() || '(không có chữ)'}`,
             `Cảnh báo từ khóa lừa đảo nội bộ: ${scamHint ? 'có dấu hiệu từ khóa rủi ro' : 'không'}`,
         ].join('\n');
@@ -618,19 +680,21 @@ export class ContentIntelligenceService {
                 }
             }
 
+            const enforcedModeration = enforceModerationPolicy({
+                status: parseModerationStatus(parsed.moderation?.status),
+                nsfwScore: clampScore(parsed.moderation?.nsfwScore),
+                violenceScore: clampScore(parsed.moderation?.violenceScore),
+                sensitive: Boolean(parsed.moderation?.sensitive),
+                reason:
+                    typeof parsed.moderation?.reason === 'string' &&
+                        parsed.moderation.reason.trim()
+                        ? parsed.moderation.reason.trim()
+                        : null,
+            });
+
             return {
                 result: {
-                    moderation: {
-                        status: parseModerationStatus(parsed.moderation?.status),
-                        nsfwScore: clampScore(parsed.moderation?.nsfwScore),
-                        violenceScore: clampScore(parsed.moderation?.violenceScore),
-                        sensitive: Boolean(parsed.moderation?.sensitive),
-                        reason:
-                            typeof parsed.moderation?.reason === 'string' &&
-                                parsed.moderation.reason.trim()
-                                ? parsed.moderation.reason.trim()
-                                : null,
-                    },
+                    moderation: enforcedModeration,
                     classification: {
                         primaryCategory,
                         autoTags: normalizedAutoTags,
@@ -650,48 +714,126 @@ export class ContentIntelligenceService {
         }
     }
 
-    private async applyAiModerationAndCategory(
+    private async safeNotifyPostRejected(
+        authorId: string | undefined,
         postId: string,
-        currentStatus: string,
-        currentCategory: string | null,
+        reason: string | null,
+    ): Promise<void> {
+        if (!authorId || !this.notificationsService?.notifyPostRejected) {
+            return;
+        }
+        try {
+            await this.notificationsService.notifyPostRejected(authorId, postId, reason);
+        } catch (error) {
+            this.logger.warn(
+                `Failed to notify POST_REJECTED for post ${postId}: ${(error as Error).message}`,
+            );
+        }
+    }
+
+    private async safeEmitPostModerated(
+        authorId: string | undefined,
+        postId: string,
+        moderationStatus: ModerationVerdictStatus,
+        moderationReason: string | null,
+    ): Promise<void> {
+        if (!authorId || !this.notificationsService?.emitPostModerated) {
+            return;
+        }
+        try {
+            await this.notificationsService.emitPostModerated(authorId, {
+                postId,
+                moderationStatus,
+                moderationReason,
+            });
+        } catch (error) {
+            this.logger.warn(
+                `Failed to emit post:moderated for post ${postId}: ${(error as Error).message}`,
+            );
+        }
+    }
+
+    private async applyAiModerationAndCategory(
+        post: {
+            id: string;
+            authorId?: string;
+            moderationStatus: string;
+            moderationReason?: string | null;
+            category: string | null;
+            media: { id: string; sensitive: boolean }[];
+        },
         aiResult: GeminiAnalysisResult,
         visualAssets: FetchedVisualAsset[],
+        textOnlyFallback: boolean,
+        isReanalysis: boolean,
     ): Promise<void> {
-        // Chỉ hạ moderationStatus khi AI phát hiện vi phạm rõ ràng; giữ nguyên nếu an toàn.
-        let nextStatus = currentStatus;
+        const currentStatus = post.moderationStatus;
+        const currentReason = post.moderationReason ?? null;
+
+        let nextStatus: ModerationVerdictStatus =
+            currentStatus === 'REJECTED' || currentStatus === 'PENDING'
+                ? currentStatus
+                : 'APPROVED';
+        let nextReason: string | null = currentReason;
+
         if (aiResult.moderation.status === 'REJECTED') {
             nextStatus = 'REJECTED';
-        } else if (
-            aiResult.moderation.status === 'PENDING' &&
-            currentStatus === 'APPROVED'
-        ) {
-            nextStatus = 'PENDING';
+            nextReason =
+                aiResult.moderation.reason ||
+                'Nội dung vi phạm quy chuẩn cộng đồng.';
+        } else if (aiResult.moderation.status === 'PENDING') {
+            if (currentStatus === 'REJECTED' && !isReanalysis) {
+                nextStatus = 'REJECTED';
+            } else {
+                nextStatus = 'PENDING';
+                nextReason = aiResult.moderation.reason ?? null;
+            }
+        } else if (currentStatus !== 'REJECTED' || isReanalysis) {
+            nextStatus = 'APPROVED';
+            nextReason = null;
+        }
+
+        // Nếu chỉ fallback text-only thành công sau lỗi ảnh HTTP 400, vẫn chạy ONNX cục bộ cho cờ sensitive.
+        if (textOnlyFallback && visualAssets.length > 0) {
+            const { anySensitive } = await this.applyLocalFallbackModeration(
+                visualAssets,
+                post.media,
+            );
+            if (anySensitive && nextStatus === 'APPROVED') {
+                nextStatus = 'PENDING';
+                nextReason =
+                    'Hình ảnh có dấu hiệu nhạy cảm, chờ quản trị viên duyệt.';
+            }
         }
 
         const nextCategory = aiResult.classification.primaryCategory;
-        const postUpdates: { category?: CoreCategory; moderationStatus?: string } = {};
+        const postUpdates: {
+            category?: CoreCategory;
+            moderationStatus?: string;
+            moderationReason?: string | null;
+        } = {};
 
-        if (nextCategory && nextCategory !== currentCategory) {
+        if (nextCategory && nextCategory !== post.category) {
             postUpdates.category = nextCategory;
         }
         if (nextStatus !== currentStatus) {
             postUpdates.moderationStatus = nextStatus;
         }
+        if (nextReason !== currentReason) {
+            postUpdates.moderationReason = nextReason;
+        }
 
         if (Object.keys(postUpdates).length > 0) {
             await this.prisma.post.update({
-                where: { id: postId },
+                where: { id: post.id },
                 data: postUpdates,
             });
         }
 
-        const markSensitive =
-            aiResult.moderation.sensitive || aiResult.moderation.nsfwScore >= 0.7;
-
-        if (markSensitive && visualAssets.length > 0) {
-            const mediaIdsToFlag = visualAssets
-                .filter((asset) => !asset.alreadySensitive)
-                .map((asset) => asset.mediaId);
+        if (nextStatus === 'REJECTED') {
+            const mediaIdsToFlag = post.media
+                .filter((media) => !media.sensitive)
+                .map((media) => media.id);
 
             if (mediaIdsToFlag.length > 0) {
                 await this.prisma.postMedia.updateMany({
@@ -699,14 +841,47 @@ export class ContentIntelligenceService {
                     data: { sensitive: true },
                 });
             }
+        } else {
+            const markSensitive = aiResult.moderation.sensitive;
+
+            if (markSensitive && visualAssets.length > 0) {
+                const mediaIdsToFlag = visualAssets
+                    .filter((asset) => !asset.alreadySensitive)
+                    .map((asset) => asset.mediaId);
+
+                if (mediaIdsToFlag.length > 0) {
+                    await this.prisma.postMedia.updateMany({
+                        where: { id: { in: mediaIdsToFlag } },
+                        data: { sensitive: true },
+                    });
+                }
+            }
+        }
+
+        if (nextStatus === 'REJECTED' && (currentStatus !== 'REJECTED' || isReanalysis)) {
+            await this.safeNotifyPostRejected(post.authorId, post.id, nextReason);
+        }
+
+        if (nextStatus !== currentStatus || nextReason !== currentReason || isReanalysis) {
+            await this.safeEmitPostModerated(
+                post.authorId,
+                post.id,
+                nextStatus,
+                nextReason,
+            );
         }
     }
 
     private async applyLocalFallbackModeration(
         visualAssets: FetchedVisualAsset[],
-    ): Promise<void> {
+        allMedia: { id: string; sensitive: boolean }[] = [],
+    ): Promise<{ anySensitive: boolean }> {
+        let anySensitive =
+            allMedia.some((media) => media.sensitive) ||
+            visualAssets.some((asset) => asset.alreadySensitive);
+
         if (this.imageModeration.status() !== 'ready') {
-            return;
+            return { anySensitive };
         }
 
         const mediaIdsToFlag: string[] = [];
@@ -719,6 +894,7 @@ export class ContentIntelligenceService {
             try {
                 const verdict = await this.imageModeration.classify(asset.buffer);
                 if (verdict.sensitive) {
+                    anySensitive = true;
                     mediaIdsToFlag.push(asset.mediaId);
                 }
             } catch (error) {
@@ -734,6 +910,8 @@ export class ContentIntelligenceService {
                 data: { sensitive: true },
             });
         }
+
+        return { anySensitive };
     }
 
     private mergeTags(manualTags: string[], autoTags: string[]): string[] {
@@ -757,28 +935,41 @@ export class ContentIntelligenceService {
         slugs: string[],
         category: CoreCategory | null,
     ): Promise<void> {
-        if (slugs.length === 0) {
-            return;
-        }
-
-        const upsertedTags = await Promise.all(
-            slugs.map((slug) =>
-                this.prisma.tag.upsert({
-                    where: { slug },
-                    create: { slug, category, postCount: 0 },
-                    update: category ? { category } : {},
-                    select: { id: true },
-                }),
-            ),
-        );
+        const upsertedTags =
+            slugs.length > 0
+                ? await Promise.all(
+                    slugs.map((slug) =>
+                        this.prisma.tag.upsert({
+                            where: { slug },
+                            create: { slug, category, postCount: 0 },
+                            update: category ? { category } : {},
+                            select: { id: true },
+                        }),
+                    ),
+                )
+                : [];
 
         const tagIds = upsertedTags.map((tag) => tag.id);
+        const targetTagIdSet = new Set(tagIds);
         const existingLinks = await this.prisma.postTag.findMany({
-            where: { postId, tagId: { in: tagIds } },
+            where: { postId },
             select: { tagId: true },
         });
         const existingSet = new Set(existingLinks.map((link) => link.tagId));
+        const staleTagIds = existingLinks
+            .map((link) => link.tagId)
+            .filter((tagId) => !targetTagIdSet.has(tagId));
         const newTagIds = tagIds.filter((tagId) => !existingSet.has(tagId));
+
+        if (staleTagIds.length > 0) {
+            await this.prisma.postTag.deleteMany({
+                where: { postId, tagId: { in: staleTagIds } },
+            });
+            await this.prisma.tag.updateMany({
+                where: { id: { in: staleTagIds }, postCount: { gt: 0 } },
+                data: { postCount: { decrement: 1 } },
+            });
+        }
 
         if (newTagIds.length === 0) {
             return;

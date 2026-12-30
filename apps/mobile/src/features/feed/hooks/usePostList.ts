@@ -144,6 +144,13 @@ export function usePostList(
           ),
         );
       }),
+      feedEvents.on('postModerated', ({ moderationReason, moderationStatus, postId }) => {
+        setPosts((current) =>
+          current.map((post) =>
+            post.id === postId ? { ...post, moderationReason, moderationStatus } : post,
+          ),
+        );
+      }),
       feedEvents.on('muteChanged', ({ isMuted, userId }) => {
         setPosts((current) =>
           dropMuted && isMuted

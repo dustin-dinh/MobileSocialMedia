@@ -47,10 +47,11 @@ export class JwtStrategy extends PassportStrategy(
             throw new UnauthorizedException(AGE_RESTRICTED_ERROR);
         }
 
-        await assertSessionValid(this.prisma, payload);
+        const session = await assertSessionValid(this.prisma, payload);
 
         return {
             userId: payload.sub,
+            role: session.role,
         };
     }
 }

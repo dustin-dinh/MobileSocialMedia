@@ -16,6 +16,7 @@ export class SearchService {
             where: {
                 deletedAt: null,
                 privacy: 'PUBLIC',
+                moderationStatus: 'APPROVED',
                 content: { contains: '#' },
                 createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
                 author: {

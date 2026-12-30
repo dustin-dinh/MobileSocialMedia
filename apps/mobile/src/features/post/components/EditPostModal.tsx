@@ -73,10 +73,12 @@ export function EditPostModal({
 
     setIsSaving(true);
     try {
+      const trimmedContent = content.trim();
+      const contentChanged = trimmedContent !== post.content.trim();
       const updated = await postService.updatePost(
         post.id,
         {
-          content: content.trim(),
+          ...(contentChanged ? { content: trimmedContent } : {}),
           privacy,
         },
         post,
@@ -85,6 +87,9 @@ export function EditPostModal({
       feedEvents.emitPostUpdated(updated);
       onSaveSuccess?.(updated);
       onClose();
+      if (updated.moderationStatus === 'PENDING') {
+        showToast('Đã lưu chỉnh sửa, hệ thống đang kiểm duyệt lại...');
+      }
     } catch (error) {
       console.error('Update post failed:', error);
       showToast(
